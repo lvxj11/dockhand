@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: dockhand API
-  version: 0.2.0
+  version: 0.1.0
   description: |
     dockhand 管理面板的后端契约，前端类型由此生成。
     后端直接封装 docker CLI，每个接口对应明确的 docker 命令。
