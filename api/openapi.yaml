@@ -1,0 +1,1417 @@
+openapi: 3.1.0
+info:
+  title: dockhand API
+  version: 0.2.0
+  description: |
+    dockhand 管理面板的后端契约，前端类型由此生成。
+    后端直接封装 docker CLI，每个接口对应明确的 docker 命令。
+tags:
+  - name: System
+  - name: Containers
+  - name: Images
+  - name: Stacks
+  - name: Networks
+  - name: Volumes
+  - name: Events
+paths:
+  /api/health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: 服务与 Docker 连通状态
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
+  /api/overview:
+    get:
+      tags: [System]
+      operationId: getOverview
+      summary: 首页监控聚合（info + system df + stats）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Overview"
+
+  /api/system/df:
+    get:
+      tags: [System]
+      operationId: getDiskUsage
+      summary: 磁盘占用（docker system df）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DiskUsage"
+
+  /api/system/prune:
+    post:
+      tags: [System]
+      operationId: pruneSystem
+      summary: 系统清理（docker system prune）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SystemPruneRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandOutput"
+
+  /api/settings:
+    get:
+      tags: [System]
+      operationId: getSettings
+      summary: 面板设置
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+
+  # ---------------- Containers ----------------
+  /api/containers:
+    get:
+      tags: [Containers]
+      operationId: listContainers
+      summary: 列出全部容器（docker ps -a）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ContainerSummary"
+    post:
+      tags: [Containers]
+      operationId: createContainer
+      summary: 创建并启动容器（docker run -d）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateContainerRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateContainerResponse"
+  /api/containers/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ContainerRef"
+    get:
+      tags: [Containers]
+      operationId: inspectContainer
+      summary: 容器详情（docker inspect）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContainerDetail"
+    delete:
+      tags: [Containers]
+      operationId: removeContainer
+      summary: 删除容器（docker rm）
+      parameters:
+        - name: force
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+  /api/containers/{id}/{action}:
+    parameters:
+      - $ref: "#/components/parameters/ContainerRef"
+      - name: action
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [start, stop, restart, pause, unpause, kill]
+    post:
+      tags: [Containers]
+      operationId: containerAction
+      summary: 容器操作（start/stop/restart/pause/unpause/kill）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+  /api/containers/{id}/logs:
+    parameters:
+      - $ref: "#/components/parameters/ContainerRef"
+    get:
+      tags: [Containers]
+      operationId: streamContainerLogs
+      summary: 容器日志 SSE（docker logs -f）
+      description: |
+        事件 `log`：{ stream: "stdout" | "stderr", line: string }。
+        事件 `error`：{ error: string }。
+      parameters:
+        - name: tail
+          in: query
+          schema:
+            type: integer
+            default: 200
+        - name: timestamps
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+  /api/containers/{id}/stats:
+    parameters:
+      - $ref: "#/components/parameters/ContainerRef"
+    get:
+      tags: [Containers]
+      operationId: streamContainerStats
+      summary: 容器实时统计 SSE（docker stats）
+      description: 事件 `stats`：ContainerStats。
+      responses:
+        "200":
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  # ---------------- Images ----------------
+  /api/images:
+    get:
+      tags: [Images]
+      operationId: listImages
+      summary: 镜像列表（docker images）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ImageSummary"
+  /api/images/pull:
+    post:
+      tags: [Images]
+      operationId: pullImage
+      summary: 拉取镜像（docker pull），SSE 输出进度
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PullImageRequest"
+      responses:
+        "200":
+          description: SSE stream（progress / done / error）
+          content:
+            text/event-stream:
+              schema:
+                type: string
+  /api/images/prune:
+    post:
+      tags: [Images]
+      operationId: pruneImages
+      summary: 清理镜像（docker image prune）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImagePruneRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandOutput"
+  /api/images/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ImageRef"
+    get:
+      tags: [Images]
+      operationId: inspectImage
+      summary: 镜像详情（docker image inspect）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageDetail"
+    delete:
+      tags: [Images]
+      operationId: removeImage
+      summary: 删除镜像（docker rmi）
+      parameters:
+        - name: force
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+  /api/images/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/ImageRef"
+    get:
+      tags: [Images]
+      operationId: getImageHistory
+      summary: 镜像历史（docker history）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ImageHistoryEntry"
+  /api/images/tag:
+    post:
+      tags: [Images]
+      operationId: tagImage
+      summary: 给镜像打标签（docker tag）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TagImageRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+
+  # ---------------- Stacks ----------------
+  /api/stacks:
+    get:
+      tags: [Stacks]
+      operationId: listStacks
+      summary: 堆栈列表（docker compose ls 发现，含受管目录中的未启动堆栈）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StackSummary"
+    post:
+      tags: [Stacks]
+      operationId: createStack
+      summary: 新建堆栈（写入 compose 文件）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStackRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StackSummary"
+  /api/stacks/{name}:
+    parameters:
+      - $ref: "#/components/parameters/StackName"
+    delete:
+      tags: [Stacks]
+      operationId: deleteStack
+      summary: 删除堆栈（compose down + 删除目录）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+  /api/stacks/{name}/file:
+    parameters:
+      - $ref: "#/components/parameters/StackName"
+    get:
+      tags: [Stacks]
+      operationId: getStackFile
+      summary: 读取 compose 文件
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StackFile"
+    put:
+      tags: [Stacks]
+      operationId: saveStackFile
+      summary: 保存 compose 文件
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StackFile"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+  /api/stacks/{name}/ps:
+    parameters:
+      - $ref: "#/components/parameters/StackName"
+    get:
+      tags: [Stacks]
+      operationId: stackPS
+      summary: 堆栈服务状态（docker compose ps）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StackContainer"
+  /api/stacks/{name}/{action}:
+    parameters:
+      - $ref: "#/components/parameters/StackName"
+      - name: action
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [up, down, start, stop, restart, pause, unpause, pull]
+    post:
+      tags: [Stacks]
+      operationId: stackAction
+      summary: 堆栈操作（up/down/start/stop/restart/pause/unpause/pull），SSE 输出进度
+      responses:
+        "200":
+          description: SSE stream（progress / done / error）
+          content:
+            text/event-stream:
+              schema:
+                type: string
+  /api/stacks/{name}/logs:
+    parameters:
+      - $ref: "#/components/parameters/StackName"
+    get:
+      tags: [Stacks]
+      operationId: streamStackLogs
+      summary: 堆栈日志 SSE（docker compose logs -f）
+      parameters:
+        - name: tail
+          in: query
+          schema:
+            type: integer
+            default: 200
+      responses:
+        "200":
+          description: SSE stream（log / error）
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  # ---------------- Networks ----------------
+  /api/networks:
+    get:
+      tags: [Networks]
+      operationId: listNetworks
+      summary: 网络列表（docker network ls）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NetworkSummary"
+    post:
+      tags: [Networks]
+      operationId: createNetwork
+      summary: 创建网络（docker network create）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateNetworkRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateNetworkResponse"
+  /api/networks/interfaces:
+    get:
+      tags: [Networks]
+      operationId: listNetworkInterfaces
+      summary: 宿主机网卡列表（macvlan/ipvlan 绑定网卡用）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+  /api/networks/prune:
+    post:
+      tags: [Networks]
+      operationId: pruneNetworks
+      summary: 清理未使用网络（docker network prune）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandOutput"
+  /api/networks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/NetworkRef"
+    get:
+      tags: [Networks]
+      operationId: inspectNetwork
+      summary: 网络详情（docker network inspect）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkDetail"
+    delete:
+      tags: [Networks]
+      operationId: removeNetwork
+      summary: 删除网络（docker network rm）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+  /api/networks/{id}/connect:
+    parameters:
+      - $ref: "#/components/parameters/NetworkRef"
+    post:
+      tags: [Networks]
+      operationId: connectNetwork
+      summary: 容器接入网络（docker network connect）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkMemberRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+  /api/networks/{id}/disconnect:
+    parameters:
+      - $ref: "#/components/parameters/NetworkRef"
+    post:
+      tags: [Networks]
+      operationId: disconnectNetwork
+      summary: 容器断开网络（docker network disconnect）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkMemberRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+
+  # ---------------- Volumes ----------------
+  /api/volumes:
+    get:
+      tags: [Volumes]
+      operationId: listVolumes
+      summary: 存储卷列表（docker volume ls）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VolumeSummary"
+    post:
+      tags: [Volumes]
+      operationId: createVolume
+      summary: 创建存储卷（docker volume create）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateVolumeRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VolumeSummary"
+  /api/volumes/prune:
+    post:
+      tags: [Volumes]
+      operationId: pruneVolumes
+      summary: 清理未使用存储卷（docker volume prune）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandOutput"
+  /api/volumes/{name}:
+    parameters:
+      - $ref: "#/components/parameters/VolumeName"
+    get:
+      tags: [Volumes]
+      operationId: inspectVolume
+      summary: 存储卷详情（docker volume inspect）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VolumeDetail"
+    delete:
+      tags: [Volumes]
+      operationId: removeVolume
+      summary: 删除存储卷（docker volume rm）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+
+  # ---------------- Events ----------------
+  /api/events:
+    get:
+      tags: [Events]
+      operationId: streamEvents
+      summary: 全局事件流 SSE（docker events）
+      description: |
+        text/event-stream。事件类型 `docker` 携带一条 docker events JSON；
+        `ping` 为心跳。连接断开由 EventSource 自动重连。
+      responses:
+        "200":
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+components:
+  parameters:
+    ContainerRef:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    ImageRef:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    StackName:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+    NetworkRef:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    VolumeName:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    Ok:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+        output:
+          type: string
+    CommandOutput:
+      type: object
+      required: [output]
+      properties:
+        output:
+          type: string
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    Health:
+      type: object
+      required: [status, dockerOk, dockerVersion]
+      properties:
+        status:
+          type: string
+        dockerOk:
+          type: boolean
+        dockerVersion:
+          type: string
+        error:
+          type: string
+    Settings:
+      type: object
+      required: [stacksDir]
+      properties:
+        stacksDir:
+          type: string
+
+    # ---- Overview / System ----
+    Overview:
+      type: object
+      required:
+        - server
+        - containers
+        - images
+        - volumes
+        - networks
+        - disk
+        - stats
+      properties:
+        server:
+          $ref: "#/components/schemas/ServerInfo"
+        containers:
+          $ref: "#/components/schemas/ContainerCounts"
+        images:
+          $ref: "#/components/schemas/Count"
+        volumes:
+          $ref: "#/components/schemas/Count"
+        networks:
+          $ref: "#/components/schemas/Count"
+        disk:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiskUsage"
+        stats:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContainerStats"
+        statsError:
+          type: string
+    ServerInfo:
+      type: object
+      required: [version, os, kernel, cpus, memTotal, name, driver, dockerRootDir]
+      properties:
+        version:
+          type: string
+        os:
+          type: string
+        kernel:
+          type: string
+        cpus:
+          type: integer
+        memTotal:
+          type: integer
+        name:
+          type: string
+        driver:
+          type: string
+        dockerRootDir:
+          type: string
+    ContainerCounts:
+      type: object
+      required: [total, running, paused, stopped]
+      properties:
+        total:
+          type: integer
+        running:
+          type: integer
+        paused:
+          type: integer
+        stopped:
+          type: integer
+    Count:
+      type: object
+      required: [total]
+      properties:
+        total:
+          type: integer
+    DiskUsage:
+      type: object
+      required: [Type, TotalCount, Active, Size, Reclaimable]
+      properties:
+        Type:
+          type: string
+        TotalCount:
+          type: string
+        Active:
+          type: string
+        Size:
+          type: string
+        Reclaimable:
+          type: string
+    SystemPruneRequest:
+      type: object
+      properties:
+        all:
+          type: boolean
+        volumes:
+          type: boolean
+
+    # ---- Containers ----
+    ContainerSummary:
+      type: object
+      required: [ID, Names, Image, State, Status, Ports, CreatedAt]
+      properties:
+        ID:
+          type: string
+        Names:
+          type: string
+        Image:
+          type: string
+        State:
+          type: string
+        Status:
+          type: string
+        Ports:
+          type: string
+        CreatedAt:
+          type: string
+    ContainerDetail:
+      type: object
+      required:
+        - id
+        - name
+        - created
+        - image
+        - state
+        - config
+        - mounts
+        - ports
+        - networks
+        - restartPolicy
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        created:
+          type: string
+        image:
+          type: string
+        state:
+          $ref: "#/components/schemas/ContainerState"
+        config:
+          $ref: "#/components/schemas/ContainerConfig"
+        mounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContainerMount"
+        ports:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortMapping"
+        networks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContainerNetwork"
+        restartPolicy:
+          $ref: "#/components/schemas/RestartPolicy"
+    ContainerState:
+      type: object
+      required:
+        - status
+        - running
+        - paused
+        - restarting
+        - startedAt
+        - finishedAt
+        - exitCode
+        - pid
+      properties:
+        status:
+          type: string
+        running:
+          type: boolean
+        paused:
+          type: boolean
+        restarting:
+          type: boolean
+        startedAt:
+          type: string
+        finishedAt:
+          type: string
+        exitCode:
+          type: integer
+        pid:
+          type: integer
+    ContainerConfig:
+      type: object
+      required: [image, env, cmd, entrypoint, workingDir, labels]
+      properties:
+        image:
+          type: string
+        env:
+          type: array
+          items:
+            type: string
+        cmd:
+          type: array
+          items:
+            type: string
+        entrypoint:
+          type: array
+          items:
+            type: string
+        workingDir:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+    ContainerMount:
+      type: object
+      required: [type, source, destination, readOnly]
+      properties:
+        type:
+          type: string
+        source:
+          type: string
+        destination:
+          type: string
+        readOnly:
+          type: boolean
+    PortMapping:
+      type: object
+      required: [hostIp, hostPort, containerPort, protocol]
+      properties:
+        hostIp:
+          type: string
+        hostPort:
+          type: string
+        containerPort:
+          type: string
+        protocol:
+          type: string
+    ContainerNetwork:
+      type: object
+      required: [name, ipAddress, gateway, macAddress]
+      properties:
+        name:
+          type: string
+        ipAddress:
+          type: string
+        gateway:
+          type: string
+        macAddress:
+          type: string
+    RestartPolicy:
+      type: object
+      required: [name, maximumRetryCount]
+      properties:
+        name:
+          type: string
+        maximumRetryCount:
+          type: integer
+    CreateContainerRequest:
+      type: object
+      required: [image]
+      properties:
+        image:
+          type: string
+        name:
+          type: string
+        ports:
+          type: array
+          items:
+            type: object
+            required: [host, container]
+            properties:
+              host:
+                type: string
+              container:
+                type: string
+              protocol:
+                type: string
+                enum: [tcp, udp]
+        env:
+          type: array
+          items:
+            type: string
+        volumes:
+          type: array
+          items:
+            type: object
+            required: [host, container]
+            properties:
+              host:
+                type: string
+              container:
+                type: string
+              readOnly:
+                type: boolean
+        restartPolicy:
+          type: string
+          enum: ["", "no", "on-failure", "always", "unless-stopped"]
+        network:
+          type: string
+        command:
+          type: array
+          items:
+            type: string
+    CreateContainerResponse:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+    ContainerStats:
+      type: object
+      required:
+        - id
+        - name
+        - cpuPercent
+        - memUsage
+        - memLimit
+        - memPercent
+        - netRx
+        - netTx
+        - blockRead
+        - blockWrite
+        - pids
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        cpuPercent:
+          type: number
+        memUsage:
+          type: number
+        memLimit:
+          type: number
+        memPercent:
+          type: number
+        netRx:
+          type: number
+        netTx:
+          type: number
+        blockRead:
+          type: number
+        blockWrite:
+          type: number
+        pids:
+          type: integer
+
+    # ---- Images ----
+    ImageSummary:
+      type: object
+      required: [ID, Repository, Tag, Digest, Size, CreatedSince, CreatedAt, Containers]
+      properties:
+        ID:
+          type: string
+        Repository:
+          type: string
+        Tag:
+          type: string
+        Digest:
+          type: string
+        Size:
+          type: string
+        CreatedSince:
+          type: string
+        CreatedAt:
+          type: string
+        Containers:
+          type: string
+    ImageDetail:
+      type: object
+      required:
+        - id
+        - repoTags
+        - repoDigests
+        - created
+        - size
+        - architecture
+        - os
+        - author
+        - config
+      properties:
+        id:
+          type: string
+        repoTags:
+          type: array
+          items:
+            type: string
+        repoDigests:
+          type: array
+          items:
+            type: string
+        created:
+          type: string
+        size:
+          type: integer
+        architecture:
+          type: string
+        os:
+          type: string
+        author:
+          type: string
+        config:
+          $ref: "#/components/schemas/ImageConfig"
+    ImageConfig:
+      type: object
+      required: [env, cmd, entrypoint, workingDir, labels, exposedPorts]
+      properties:
+        env:
+          type: array
+          items:
+            type: string
+        cmd:
+          type: array
+          items:
+            type: string
+        entrypoint:
+          type: array
+          items:
+            type: string
+        workingDir:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        exposedPorts:
+          type: array
+          items:
+            type: string
+    ImageHistoryEntry:
+      type: object
+      required: [ID, CreatedSince, CreatedAt, CreatedBy, Size, Comment]
+      properties:
+        ID:
+          type: string
+        CreatedSince:
+          type: string
+        CreatedAt:
+          type: string
+        CreatedBy:
+          type: string
+        Size:
+          type: string
+        Comment:
+          type: string
+    PullImageRequest:
+      type: object
+      required: [ref]
+      properties:
+        ref:
+          type: string
+    ImagePruneRequest:
+      type: object
+      properties:
+        all:
+          type: boolean
+    TagImageRequest:
+      type: object
+      required: [source, repo, tag]
+      properties:
+        source:
+          type: string
+        repo:
+          type: string
+        tag:
+          type: string
+
+    # ---- Stacks ----
+    StackSummary:
+      type: object
+      required: [name, status, configFiles, dir, managed]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+        configFiles:
+          type: array
+          items:
+            type: string
+        dir:
+          type: string
+        managed:
+          type: boolean
+          description: 是否位于面板受管堆栈目录中
+    StackContainer:
+      type: object
+      required: [Name, Service, State, Health, Status, Ports]
+      properties:
+        Name:
+          type: string
+        Service:
+          type: string
+        State:
+          type: string
+        Health:
+          type: string
+        Status:
+          type: string
+        Ports:
+          type: string
+    StackFile:
+      type: object
+      required: [content, path]
+      properties:
+        content:
+          type: string
+        path:
+          type: string
+    CreateStackRequest:
+      type: object
+      required: [name, content]
+      properties:
+        name:
+          type: string
+        content:
+          type: string
+
+    # ---- Networks ----
+    NetworkSummary:
+      type: object
+      required: [ID, Name, Driver, Scope, IPv6, Internal, Labels, CreatedAt]
+      properties:
+        ID:
+          type: string
+        Name:
+          type: string
+        Driver:
+          type: string
+        Scope:
+          type: string
+        IPv6:
+          type: string
+        Internal:
+          type: string
+        Labels:
+          type: string
+        CreatedAt:
+          type: string
+    NetworkDetail:
+      type: object
+      required:
+        - id
+        - name
+        - driver
+        - scope
+        - enableIpv6
+        - internal
+        - subnets
+        - options
+        - labels
+        - containers
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        driver:
+          type: string
+        scope:
+          type: string
+        enableIpv6:
+          type: boolean
+        internal:
+          type: boolean
+        subnets:
+          type: array
+          items:
+            type: object
+            required: [subnet, gateway]
+            properties:
+              subnet:
+                type: string
+              gateway:
+                type: string
+        options:
+          type: object
+          additionalProperties:
+            type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        containers:
+          type: array
+          items:
+            type: object
+            required: [id, name, ipv4, mac]
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              ipv4:
+                type: string
+              mac:
+                type: string
+    CreateNetworkRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        driver:
+          type: string
+        subnet:
+          type: string
+        enableIpv6:
+          type: boolean
+          description: 启用 IPv6（--ipv6）
+        ipv6Subnet:
+          type: string
+          description: IPv6 子网（可选，需启用 IPv6，例如 fd00:1::/64）
+        internal:
+          type: boolean
+          description: 内部网络，限制外部访问（--internal）
+        parent:
+          type: string
+          description: 绑定的宿主机网卡，仅 macvlan/ipvlan 驱动有效（--opt parent=...）
+    CreateNetworkResponse:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+    NetworkMemberRequest:
+      type: object
+      required: [container]
+      properties:
+        container:
+          type: string
+
+    # ---- Volumes ----
+    VolumeSummary:
+      type: object
+      required: [Name, Driver, Scope, Mountpoint, Labels]
+      properties:
+        Name:
+          type: string
+        Driver:
+          type: string
+        Scope:
+          type: string
+        Mountpoint:
+          type: string
+        Labels:
+          type: string
+        CreatedAt:
+          type: string
+    VolumeDetail:
+      type: object
+      required: [name, driver, mountpoint, scope, labels, options]
+      properties:
+        name:
+          type: string
+        driver:
+          type: string
+        mountpoint:
+          type: string
+        createdAt:
+          type: string
+        scope:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        options:
+          type: object
+          additionalProperties:
+            type: string
+    CreateVolumeRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        driver:
+          type: string

@@ -1,0 +1,322 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Descriptions,
+  Drawer,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from 'antd'
+import type { TableProps } from 'antd'
+import { CloudDownloadOutlined, ReloadOutlined } from '@ant-design/icons'
+import { imagesApi, type ImageHistoryEntry, type ImageSummary } from '../../api/images'
+import { PageTitle } from '../../layout/AppLayout'
+import { useCommandStream } from '../../hooks/useCommandStream'
+import StreamProgressModal from '../../components/StreamProgressModal'
+
+export default function ImagesPage() {
+  const { message, modal } = App.useApp()
+  const qc = useQueryClient()
+  const [search, setSearch] = useState('')
+  const [pullOpen, setPullOpen] = useState(false)
+  const [pullRef, setPullRef] = useState('')
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const [tagForm] = Form.useForm<{ repo: string; tag: string }>()
+  const stream = useCommandStream()
+
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ['images'] })
+    void qc.invalidateQueries({ queryKey: ['overview'] })
+  }
+
+  const images = useQuery({
+    queryKey: ['images'],
+    queryFn: imagesApi.list,
+    refetchInterval: 15_000,
+  })
+
+  const detail = useQuery({
+    queryKey: ['image', detailId],
+    queryFn: () => imagesApi.inspect(detailId!),
+    enabled: !!detailId,
+  })
+
+  const history = useQuery({
+    queryKey: ['image-history', detailId],
+    queryFn: () => imagesApi.history(detailId!),
+    enabled: !!detailId,
+  })
+
+  const removeMutation = useMutation({
+    mutationFn: (id: string) => imagesApi.remove(id, true),
+    onSuccess: () => {
+      message.success('已删除')
+      invalidate()
+    },
+    onError: (err) => message.error((err as Error).message),
+  })
+
+  const prune = async (all: boolean) => {
+    try {
+      const res = await imagesApi.prune(all)
+      modal.info({
+        title: all ? '清理未使用镜像' : '清理悬空镜像',
+        content: <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{res.output || '无输出'}</pre>,
+      })
+      invalidate()
+    } catch (err) {
+      message.error((err as Error).message)
+    }
+  }
+
+  const tagMutation = useMutation({
+    mutationFn: (v: { repo: string; tag: string }) => imagesApi.tag(detailId!, v.repo, v.tag),
+    onSuccess: () => {
+      message.success('标签已添加')
+      void qc.invalidateQueries({ queryKey: ['image', detailId] })
+      void qc.invalidateQueries({ queryKey: ['images'] })
+      tagForm.resetFields()
+    },
+    onError: (err) => message.error((err as Error).message),
+  })
+
+  const startPull = () => {
+    const ref = pullRef.trim()
+    if (!ref) {
+      message.warning('请输入镜像名')
+      return
+    }
+    setPullOpen(true)
+    void stream.run('/api/images/pull', { ref })
+  }
+
+  const data = (images.data ?? []).filter((img) => {
+    const kw = search.trim().toLowerCase()
+    if (!kw) return true
+    return (
+      img.Repository.toLowerCase().includes(kw) ||
+      img.Tag.toLowerCase().includes(kw) ||
+      img.ID.toLowerCase().includes(kw)
+    )
+  })
+
+  const columns: TableProps<ImageSummary>['columns'] = [
+    {
+      title: '仓库 / 标签',
+      key: 'repo',
+      ellipsis: true,
+      render: (_, row) => (
+        <Space size={6}>
+          <span>{row.Repository}</span>
+          <Tag>{row.Tag}</Tag>
+        </Space>
+      ),
+    },
+    {
+      title: 'ID',
+      dataIndex: 'ID',
+      key: 'ID',
+      width: 140,
+      render: (id: string) => (
+        <Typography.Text copyable={{ text: id }} style={{ fontFamily: 'monospace' }}>
+          {id.replace(/^sha256:/, '').slice(0, 12)}
+        </Typography.Text>
+      ),
+    },
+    { title: '大小', dataIndex: 'Size', key: 'Size', width: 100 },
+    { title: '创建时间', dataIndex: 'CreatedSince', key: 'CreatedSince', width: 160 },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 140,
+      render: (_, row) => (
+        <Space size={4}>
+          <Button size="small" type="link" onClick={() => setDetailId(row.ID)}>
+            详情
+          </Button>
+          <Popconfirm
+            title="删除镜像？"
+            description="强制删除（-f），正在使用的容器可能受影响"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => removeMutation.mutate(row.ID)}
+          >
+            <Button size="small" type="link" danger>
+              删除
+            </Button>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ]
+
+  const historyColumns: TableProps<ImageHistoryEntry>['columns'] = [
+    { title: 'ID', dataIndex: 'ID', key: 'ID', width: 110, render: (v: string) => v.slice(0, 12) },
+    { title: '创建时间', dataIndex: 'CreatedSince', key: 'CreatedSince', width: 120 },
+    { title: '大小', dataIndex: 'Size', key: 'Size', width: 90 },
+    { title: '指令', dataIndex: 'CreatedBy', key: 'CreatedBy', ellipsis: true },
+  ]
+
+  const d = detail.data
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <PageTitle>镜像</PageTitle>
+        <Space>
+          <Button icon={<ReloadOutlined />} onClick={() => images.refetch()}>
+            刷新
+          </Button>
+          <Popconfirm title="清理悬空镜像？" onConfirm={() => prune(false)}>
+            <Button>清理悬空</Button>
+          </Popconfirm>
+          <Popconfirm title="清理所有未被使用的镜像？" okButtonProps={{ danger: true }} onConfirm={() => prune(true)}>
+            <Button>清理未使用</Button>
+          </Popconfirm>
+          <Button type="primary" icon={<CloudDownloadOutlined />} onClick={() => setPullOpen(true)}>
+            拉取镜像
+          </Button>
+        </Space>
+      </div>
+
+      {images.isError && (
+        <Alert
+          type="error"
+          showIcon
+          title="获取镜像列表失败"
+          description={(images.error as Error).message}
+          style={{ marginTop: 16 }}
+        />
+      )}
+
+      <Card size="small" style={{ marginTop: 16 }}>
+        <Input.Search
+          allowClear
+          placeholder="搜索仓库 / 标签 / ID"
+          style={{ width: 280, marginBottom: 12 }}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Table<ImageSummary>
+          rowKey={(r) => `${r.ID}-${r.Repository}-${r.Tag}`}
+          size="small"
+          loading={images.isLoading}
+          columns={columns}
+          dataSource={data}
+          pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
+          locale={{ emptyText: '暂无镜像' }}
+        />
+      </Card>
+
+      <Modal
+        open={pullOpen && stream.status === 'idle'}
+        title="拉取镜像"
+        onCancel={() => {
+          setPullOpen(false)
+          stream.reset()
+        }}
+        footer={null}
+        destroyOnHidden
+      >
+        <Space.Compact style={{ width: '100%' }}>
+          <Input
+            placeholder="例如 nginx:latest"
+            value={pullRef}
+            onChange={(e) => setPullRef(e.target.value)}
+            onPressEnter={startPull}
+          />
+          <Button type="primary" onClick={startPull}>
+            拉取
+          </Button>
+        </Space.Compact>
+      </Modal>
+
+      <StreamProgressModal
+        open={pullOpen && stream.status !== 'idle'}
+        title={`docker pull ${pullRef}`}
+        status={stream.status}
+        lines={stream.lines}
+        error={stream.error}
+        onClose={() => {
+          setPullOpen(false)
+          stream.reset()
+        }}
+        onDone={invalidate}
+      />
+
+      <Drawer
+        open={!!detailId}
+        onClose={() => setDetailId(null)}
+        title="镜像详情"
+        size={760}
+      >
+        {detail.isError && (
+          <Alert type="error" showIcon title={(detail.error as Error).message} />
+        )}
+        {d && (
+          <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+            <Descriptions size="small" column={1} bordered>
+              <Descriptions.Item label="ID">
+                <Typography.Text copyable>{d.id}</Typography.Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="标签">{d.repoTags.join(', ') || '-'}</Descriptions.Item>
+              <Descriptions.Item label="摘要">{d.repoDigests.join(', ') || '-'}</Descriptions.Item>
+              <Descriptions.Item label="创建时间">{d.created}</Descriptions.Item>
+              <Descriptions.Item label="大小">
+                {(d.size / 1024 / 1024).toFixed(1)} MiB
+              </Descriptions.Item>
+              <Descriptions.Item label="平台">
+                {d.os}/{d.architecture}
+              </Descriptions.Item>
+              <Descriptions.Item label="作者">{d.author || '-'}</Descriptions.Item>
+              <Descriptions.Item label="Entrypoint">
+                {d.config.entrypoint.join(' ') || '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Cmd">{d.config.cmd.join(' ') || '-'}</Descriptions.Item>
+              <Descriptions.Item label="暴露端口">
+                {d.config.exposedPorts.join(', ') || '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label="环境变量">
+                <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                  {d.config.env.join('\n') || '-'}
+                </pre>
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Card size="small" title="打标签">
+              <Form form={tagForm} layout="inline" onFinish={(v) => tagMutation.mutate(v)}>
+                <Form.Item name="repo" rules={[{ required: true, message: '仓库名' }]}>
+                  <Input placeholder="仓库，如 myapp" style={{ width: 240 }} />
+                </Form.Item>
+                <Form.Item name="tag" rules={[{ required: true, message: '标签' }]} initialValue="latest">
+                  <Input placeholder="标签" style={{ width: 120 }} />
+                </Form.Item>
+                <Button htmlType="submit" loading={tagMutation.isPending}>
+                  添加标签
+                </Button>
+              </Form>
+            </Card>
+
+            <Card size="small" title="构建历史">
+              <Table<ImageHistoryEntry>
+                rowKey={(r, i) => `${r.ID}-${i}`}
+                size="small"
+                loading={history.isLoading}
+                columns={historyColumns}
+                dataSource={history.data}
+                pagination={{ pageSize: 10, hideOnSinglePage: true }}
+              />
+            </Card>
+          </Space>
+        )}
+      </Drawer>
+    </div>
+  )
+}
