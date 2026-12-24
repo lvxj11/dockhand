@@ -4,7 +4,7 @@
 
 ## 技术栈
 
-- 后端：Go 标准库 `net/http` + `modernc.org/sqlite` + OpenAPI 契约（`api/openapi.yaml`）+ SSE
+- 后端：Go 标准库 `net/http` + TOML 配置 + OpenAPI 契约（`api/openapi.yaml`）+ SSE
 - 前端：Vite + React + TypeScript + antd 6 + TanStack Query + @ant-design/charts
 - 产物：`web/dist` 经 `//go:embed` 打进 Go 二进制
 
@@ -24,11 +24,11 @@
 ## 目录结构
 
 ```
-main.go                  入口：embed 前端、解析参数、启动 HTTP 服务
+main.go                  入口：embed 前端、加载配置与参数、启动 HTTP 服务
+internal/config/         TOML 配置加载（listen、stacks_dir）
 api/openapi.yaml         API 契约（前端类型由此生成）
 internal/docker/         docker CLI 封装，按模块拆文件（containers/images/networks/volumes/system）
 internal/stacks/         compose 堆栈管理（docker compose ls 发现 + 受管目录）
-internal/store/          sqlite（仅存面板自身数据）
 internal/web/            HTTP handler + SSE，按模块拆文件
 web/                     前端工程（src/api、src/pages、src/components、src/hooks）
 docs/antd/               antd 离线参考文档（llms.txt、design.md）
@@ -39,16 +39,27 @@ run/                     构建产物与运行数据（已 gitignore）
 
 ```bash
 make build    # 构建前端并编译出 run/dockhand
-make run      # 构建并启动，数据库和堆栈目录都在 run/ 下
+make run      # 构建并启动，堆栈目录在 run/ 下
 ```
 
-启动参数：
+配置文件：默认读取**程序所在目录**下的 `config.toml`（不存在则忽略），示例见 `config.example.toml`：
+
+```toml
+listen = "127.0.0.1:8080"
+# 也可以写成本机所在网段，自动绑定该网段内的本机网卡地址：
+# listen = "192.168.56.0/24:8080"
+stacks_dir = "stacks"
+```
+
+`listen` 的主机部分支持 IP、主机名或 CIDR 网段（如 `192.168.56.0/24:8080`）；写网段时会解析为本机在该网段内的网卡地址再监听，找不到匹配地址则启动失败。
+
+有配置文件后可直接 `./dockhand` 免参数启动。命令行参数优先于配置文件：
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
-| `-listen` | `127.0.0.1:8080` | 监听地址；局域网访问用 `0.0.0.0:8080` |
-| `-db` | `dockhand.db` | SQLite 文件路径 |
-| `-stacks-dir` | `stacks` | 面板新建堆栈的存放目录（`<dir>/<name>/compose.yaml`）；已有堆栈不限于此目录 |
+| `-config` | `<程序目录>/config.toml` | 配置文件路径；显式指定但不存在时报错 |
+| `-listen` | 配置文件或 `127.0.0.1:8080` | 监听地址；局域网访问用 `0.0.0.0:8080` |
+| `-stacks-dir` | 配置文件或 `stacks` | 面板新建堆栈的存放目录（`<dir>/<name>/compose.yaml`）；已有堆栈不限于此目录 |
 
 开发模式（两个终端）：
 

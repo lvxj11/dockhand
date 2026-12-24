@@ -1,0 +1,6 @@
+# dockhand 配置示例。复制为程序目录下的 config.toml 后按需修改；
+# 命令行参数（-listen / -stacks-dir）优先于本文件。
+listen = "127.0.0.1:8080"
+# 也可以写成本机所在网段，自动绑定该网段内的本机网卡地址：
+# listen = "192.168.56.0/24:8080"
+stacks_dir = "stacks"

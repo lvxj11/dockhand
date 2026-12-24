@@ -32,8 +32,8 @@ export default function SettingsPage() {
           </Descriptions.Item>
         </Descriptions>
         <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-          堆栈目录通过启动参数 <code>-stacks-dir</code> 指定；每个堆栈保存为
-          <code>&lt;目录&gt;/&lt;名称&gt;/compose.yaml</code>。
+          堆栈目录通过配置文件 程序目录下的 <code>config.toml</code> 的 <code>stacks_dir</code> 或启动参数
+          <code>-stacks-dir</code> 指定；每个堆栈保存为 <code>&lt;目录&gt;/&lt;名称&gt;/compose.yaml</code>。
         </Typography.Paragraph>
       </Card>
     </div>

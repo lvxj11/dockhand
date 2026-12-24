@@ -13,11 +13,11 @@ build: web
 	go build -o run/dockhand .
 
 run: build
-	./run/dockhand -db run/dockhand.db -stacks-dir run/stacks
+	./run/dockhand -stacks-dir run/stacks
 
 # 开发：两个终端分别运行
 dev-api:
-	go run . -listen 127.0.0.1:8080 -db run/dockhand.db -stacks-dir run/stacks
+	go run . -listen 127.0.0.1:8080 -stacks-dir run/stacks
 
 dev-web:
 	cd web && npm run dev

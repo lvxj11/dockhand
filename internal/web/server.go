@@ -10,18 +10,16 @@ import (
 
 	"dockhand/internal/docker"
 	"dockhand/internal/stacks"
-	"dockhand/internal/store"
 )
 
 type Server struct {
 	docker *docker.Client
-	store  *store.Store
 	static fs.FS // built SPA (web/dist), may be nil
 	stacks *stacks.Service
 }
 
-func New(d *docker.Client, s *store.Store, static fs.FS, st *stacks.Service) *Server {
-	return &Server{docker: d, store: s, static: static, stacks: st}
+func New(d *docker.Client, static fs.FS, st *stacks.Service) *Server {
+	return &Server{docker: d, static: static, stacks: st}
 }
 
 func (s *Server) Handler() http.Handler {

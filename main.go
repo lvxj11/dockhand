@@ -8,11 +8,12 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
+	"dockhand/internal/config"
 	"dockhand/internal/docker"
 	"dockhand/internal/stacks"
-	"dockhand/internal/store"
 	"dockhand/internal/web"
 )
 
@@ -20,18 +21,45 @@ import (
 var distFS embed.FS
 
 func main() {
+	defaultConfig := "config.toml"
+	if exe, err := os.Executable(); err == nil {
+		defaultConfig = filepath.Join(filepath.Dir(exe), "config.toml")
+	}
+
 	var (
-		listen    = flag.String("listen", "127.0.0.1:8080", "address to listen on")
-		dbPath    = flag.String("db", "dockhand.db", "sqlite database path")
-		stacksDir = flag.String("stacks-dir", "stacks", "directory holding compose stacks (<dir>/<name>/compose.yaml)")
+		configPath = flag.String("config", defaultConfig, "TOML config file path (ignored if missing)")
+		listen     = flag.String("listen", "", "address to listen on (overrides config, default 127.0.0.1:8080)")
+		stacksDir  = flag.String("stacks-dir", "", "directory holding compose stacks (overrides config, default stacks)")
 	)
 	flag.Parse()
 
-	st, err := store.Open(*dbPath)
+	cfg := config.Default()
+	found, err := config.Load(*configPath, &cfg)
 	if err != nil {
-		log.Fatalf("open store: %v", err)
+		log.Fatalf("load config: %v", err)
 	}
-	defer st.Close()
+	configSet := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "config" {
+			configSet = true
+		}
+	})
+	if configSet && !found {
+		log.Fatalf("config file not found: %s", *configPath)
+	}
+	if *listen != "" {
+		cfg.Listen = *listen
+	}
+	if *stacksDir != "" {
+		cfg.StacksDir = *stacksDir
+	}
+	listenAddr, err := config.ResolveListen(cfg.Listen)
+	if err != nil {
+		log.Fatalf("resolve listen: %v", err)
+	}
+	if listenAddr != cfg.Listen {
+		log.Printf("listen %s resolved to %s", cfg.Listen, listenAddr)
+	}
 
 	static, err := fs.Sub(distFS, "web/dist")
 	if err != nil {
@@ -39,13 +67,16 @@ func main() {
 	}
 
 	dk := docker.New()
-	stackSvc := &stacks.Service{Docker: dk, Dir: *stacksDir}
+	stackSvc := &stacks.Service{Docker: dk, Dir: cfg.StacksDir}
 	srv := &http.Server{
-		Addr:              *listen,
-		Handler:           web.New(dk, st, static, stackSvc).Handler(),
+		Addr:              listenAddr,
+		Handler:           web.New(dk, static, stackSvc).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	log.Printf("dockhand listening on http://%s (stacks dir: %s)", *listen, *stacksDir)
+	if found {
+		log.Printf("loaded config %s", *configPath)
+	}
+	log.Printf("dockhand listening on http://%s (stacks dir: %s)", listenAddr, cfg.StacksDir)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Printf("server error: %v", err)
 		os.Exit(1)
