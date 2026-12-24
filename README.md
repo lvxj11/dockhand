@@ -14,7 +14,7 @@
 |---|---|---|
 | 总览 | `/` | 监控面板：容器/镜像/卷/网络计数、CPU/内存实时折线、磁盘占用、运行中容器资源 |
 | 容器 | `/containers` | 列表、启停/重启/暂停/删除、新建、详情（概览/日志/统计/配置） |
-| 堆栈 | `/stacks` | compose 堆栈：通过 `docker compose ls` 发现宿主机上所有堆栈（不限目录），支持新建、编辑 compose 文件、up/down/start/stop/restart/pause/unpause/pull、服务状态、日志 |
+| 堆栈 | `/stacks` | compose 堆栈：通过 `docker compose ls` 发现宿主机上所有堆栈（不限目录），支持新建、编辑 compose 文件、up/down/start/stop/restart/pause/unpause/pull、服务状态、日志；列表页支持多选批量操作 |
 | 镜像 | `/images` | 列表、拉取（SSE 进度）、删除、清理、详情（历史/打标签） |
 | 网络 | `/networks` | 列表、创建/删除/清理、详情（接入/断开容器） |
 | 存储卷 | `/volumes` | 列表、创建/删除/清理、详情 |

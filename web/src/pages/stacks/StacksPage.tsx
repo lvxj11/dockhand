@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import type { Key } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   App,
   Button,
   Card,
+  Dropdown,
   Form,
   Input,
   Modal,
@@ -15,9 +17,12 @@ import {
   Typography,
 } from 'antd'
 import type { TableProps } from 'antd'
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DownOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Link, useNavigate } from 'react-router-dom'
+import { postSSE } from '../../api/client'
 import { stacksApi, type StackSummary } from '../../api/stacks'
+import StreamProgressModal from '../../components/StreamProgressModal'
+import type { StreamStatus } from '../../hooks/useCommandStream'
 import { PageTitle } from '../../layout/AppLayout'
 
 const DEFAULT_COMPOSE = `services:
@@ -34,19 +39,33 @@ function statusColor(status: string): string {
   return 'processing'
 }
 
+type StackAction = 'up' | 'down' | 'start' | 'stop' | 'restart' | 'pause' | 'unpause' | 'pull'
+
 export default function StacksPage() {
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [createOpen, setCreateOpen] = useState(false)
   const [error, setError] = useState('')
   const [form] = Form.useForm<{ name: string; content: string }>()
+  const [selectedKeys, setSelectedKeys] = useState<Key[]>([])
+  const [streamOpen, setStreamOpen] = useState(false)
+  const [streamTitle, setStreamTitle] = useState('')
+  const [streamStatus, setStreamStatus] = useState<StreamStatus>('idle')
+  const [streamLines, setStreamLines] = useState<string[]>([])
+  const [streamError, setStreamError] = useState('')
+  const abortRef = useRef<AbortController | null>(null)
 
   const stacks = useQuery({
     queryKey: ['stacks'],
     queryFn: stacksApi.list,
     refetchInterval: 10_000,
   })
+
+  const selectedNames = selectedKeys
+    .map(String)
+    .filter((n) => stacks.data?.some((s) => s.name === n))
+  const busy = streamStatus === 'running'
 
   const createMutation = useMutation({
     mutationFn: (v: { name: string; content: string }) => stacksApi.create(v.name, v.content),
@@ -59,6 +78,100 @@ export default function StacksPage() {
     },
     onError: (err) => setError((err as Error).message),
   })
+
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ['stacks'] })
+    void qc.invalidateQueries({ queryKey: ['containers'] })
+    void qc.invalidateQueries({ queryKey: ['overview'] })
+  }
+
+  const runBatch = (action: StackAction, names: string[]) => {
+    if (!names.length) return
+    abortRef.current?.abort()
+    const ac = new AbortController()
+    abortRef.current = ac
+    setStreamTitle(
+      names.length === 1
+        ? `docker compose ${action} · ${names[0]}`
+        : `docker compose ${action} · ${names.length} 个堆栈`,
+    )
+    setStreamOpen(true)
+    setStreamLines([])
+    setStreamError('')
+    setStreamStatus('running')
+    void (async () => {
+      let failed = false
+      for (const n of names) {
+        if (ac.signal.aborted) return
+        setStreamLines((prev) => [...prev.slice(-1999), `== ${n} ==`])
+        await postSSE(
+          stacksApi.actionPath(n, action),
+          {},
+          {
+            onProgress: (line) =>
+              setStreamLines((prev) => [...prev.slice(-1999), `[${n}] ${line}`]),
+            onError: (msg) => {
+              failed = true
+              setStreamLines((prev) => [...prev.slice(-1999), `[${n}] 错误: ${msg}`])
+              setStreamError((prev) => (prev ? `${prev}；${n}: ${msg}` : `${n}: ${msg}`))
+            },
+          },
+          ac.signal,
+        )
+      }
+      if (ac.signal.aborted) return
+      setStreamStatus(failed ? 'error' : 'done')
+      setSelectedKeys([])
+      invalidate()
+    })()
+  }
+
+  const confirmDown = (names: string[]) => {
+    if (!names.length) return
+    modal.confirm({
+      title: '停止并移除选中的堆栈容器？',
+      content:
+        names.length === 1
+          ? '将执行 docker compose down，移除该堆栈的容器和网络'
+          : `将对 ${names.length} 个堆栈执行 docker compose down，移除容器和网络`,
+      okButtonProps: { danger: true },
+      onOk: () => runBatch('down', names),
+    })
+  }
+
+  const removeSelected = async (names: string[]) => {
+    if (!names.length) return
+    let ok = 0
+    const errs: string[] = []
+    for (const n of names) {
+      try {
+        await stacksApi.remove(n)
+        ok++
+      } catch (err) {
+        errs.push(`${n}: ${(err as Error).message}`)
+      }
+    }
+    if (ok) message.success(`已删除 ${ok} 个堆栈`)
+    if (errs.length) message.error(errs.join('；'))
+    setSelectedKeys([])
+    invalidate()
+  }
+
+  const confirmRemoveSelected = (names: string[]) => {
+    if (!names.length) return
+    const external = names.filter(
+      (n) => stacks.data?.find((s) => s.name === n)?.managed === false,
+    ).length
+    modal.confirm({
+      title: `删除选中的 ${names.length} 个堆栈？`,
+      content:
+        external > 0
+          ? `将执行 docker compose down 并删除受管堆栈目录；其中 ${external} 个外部堆栈只执行 down，不会删除原 compose 文件`
+          : '将执行 docker compose down 并删除 compose 文件目录',
+      okButtonProps: { danger: true },
+      onOk: () => removeSelected(names),
+    })
+  }
 
   const removeMutation = useMutation({
     mutationFn: (name: string) => stacksApi.remove(name),
@@ -153,16 +266,97 @@ export default function StacksPage() {
       )}
 
       <Card size="small" style={{ marginTop: 16 }}>
+        <Space wrap style={{ marginBottom: 12 }}>
+          <Typography.Text type="secondary">
+            {selectedNames.length ? `已选 ${selectedNames.length} 个堆栈` : '勾选堆栈后可批量操作'}
+          </Typography.Text>
+          <Button
+            type="primary"
+            disabled={!selectedNames.length || busy}
+            onClick={() => runBatch('up', selectedNames)}
+          >
+            启动（up）
+          </Button>
+          <Button
+            disabled={!selectedNames.length || busy}
+            onClick={() => runBatch('stop', selectedNames)}
+          >
+            停止（stop）
+          </Button>
+          <Button
+            disabled={!selectedNames.length || busy}
+            onClick={() => runBatch('restart', selectedNames)}
+          >
+            重启（restart）
+          </Button>
+          <Button
+            disabled={!selectedNames.length || busy}
+            onClick={() => runBatch('pull', selectedNames)}
+          >
+            拉取（pull）
+          </Button>
+          <Dropdown
+            disabled={!selectedNames.length || busy}
+            trigger={['click']}
+            menu={{
+              items: [
+                { key: 'start', label: '启动已停止服务（start）' },
+                { key: 'pause', label: '暂停（pause）' },
+                { key: 'unpause', label: '恢复（unpause）' },
+                { type: 'divider' },
+                { key: 'down', label: '停止并移除（down）', danger: true },
+              ],
+              onClick: ({ key }) => {
+                if (key === 'down') {
+                  confirmDown(selectedNames)
+                  return
+                }
+                runBatch(key as StackAction, selectedNames)
+              },
+            }}
+          >
+            <Button disabled={!selectedNames.length || busy}>
+              更多 <DownOutlined />
+            </Button>
+          </Dropdown>
+          <Button
+            danger
+            disabled={!selectedNames.length || busy}
+            onClick={() => confirmRemoveSelected(selectedNames)}
+          >
+            删除
+          </Button>
+        </Space>
         <Table<StackSummary>
           rowKey="name"
           size="small"
           loading={stacks.isLoading}
           columns={columns}
           dataSource={stacks.data}
+          rowSelection={{
+            selectedRowKeys: selectedKeys,
+            onChange: setSelectedKeys,
+          }}
           pagination={false}
           locale={{ emptyText: '暂无堆栈，点击右上角新建' }}
         />
       </Card>
+
+      <StreamProgressModal
+        open={streamOpen}
+        title={streamTitle}
+        status={streamStatus}
+        lines={streamLines}
+        error={streamError}
+        onClose={() => {
+          abortRef.current?.abort()
+          abortRef.current = null
+          setStreamOpen(false)
+          setStreamStatus('idle')
+          invalidate()
+        }}
+        onDone={invalidate}
+      />
 
       <Modal
         open={createOpen}

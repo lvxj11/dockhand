@@ -118,6 +118,11 @@ export default function ImagesPage() {
         <Space size={6}>
           <span>{row.Repository}</span>
           <Tag>{row.Tag}</Tag>
+          {Number(row.Containers) > 0 && (
+            <Tag color="processing" title={`${row.Containers} 个容器引用`}>
+              使用中
+            </Tag>
+          )}
         </Space>
       ),
     },
