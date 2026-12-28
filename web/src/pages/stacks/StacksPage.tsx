@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Key } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -11,6 +11,7 @@ import {
   Input,
   Modal,
   Popconfirm,
+  Segmented,
   Space,
   Table,
   Tag,
@@ -20,8 +21,10 @@ import type { TableProps } from 'antd'
 import { DownOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Link, useNavigate } from 'react-router-dom'
 import { postSSE } from '../../api/client'
+import { fsApi } from '../../api/fs'
 import { stacksApi, type StackSummary } from '../../api/stacks'
 import StreamProgressModal from '../../components/StreamProgressModal'
+import PathPickerModal, { type PickerMode } from '../../components/PathPickerModal'
 import type { StreamStatus } from '../../hooks/useCommandStream'
 import { PageTitle } from '../../layout/AppLayout'
 
@@ -31,6 +34,28 @@ const DEFAULT_COMPOSE = `services:
     ports:
       - "8080:80"
 `
+
+type CreateMode = 'edit' | 'dir' | 'file'
+
+function stackNameFromPath(path: string, stripExt: boolean): string {
+  const base = path.replace(/\/+$/, '').split('/').pop() || ''
+  let name = base.toLowerCase()
+  if (stripExt) name = name.replace(/\.ya?ml$/, '')
+  name = name
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^[^a-z0-9]+/, '')
+    .replace(/[^a-z0-9]+$/, '')
+    .slice(0, 63)
+  return name
+}
+
+function dirnameOf(path: string): string {
+  const p = path.trim()
+  if (!p) return ''
+  const idx = p.lastIndexOf('/')
+  if (idx < 0) return ''
+  return idx === 0 ? '/' : p.slice(0, idx)
+}
 
 function statusColor(status: string): string {
   if (status.startsWith('running')) return 'success'
@@ -46,8 +71,13 @@ export default function StacksPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [createOpen, setCreateOpen] = useState(false)
+  const [createMode, setCreateMode] = useState<CreateMode>('edit')
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerMode, setPickerMode] = useState<PickerMode>('dir')
+  const [pickerInitialPath, setPickerInitialPath] = useState('')
+  const [importLoading, setImportLoading] = useState(false)
   const [error, setError] = useState('')
-  const [form] = Form.useForm<{ name: string; content: string }>()
+  const [form] = Form.useForm<{ name: string; content?: string; dir?: string; importPath?: string }>()
   const [selectedKeys, setSelectedKeys] = useState<Key[]>([])
   const [streamOpen, setStreamOpen] = useState(false)
   const [streamTitle, setStreamTitle] = useState('')
@@ -83,6 +113,87 @@ export default function StacksPage() {
     void qc.invalidateQueries({ queryKey: ['stacks'] })
     void qc.invalidateQueries({ queryKey: ['containers'] })
     void qc.invalidateQueries({ queryKey: ['overview'] })
+  }
+
+  const referenceMutation = useMutation({
+    mutationFn: (v: { name: string; dir: string }) => stacksApi.reference(v.name, v.dir),
+    onSuccess: (res) => {
+      invalidate()
+      message.success('堆栈已创建')
+      setCreateOpen(false)
+      form.resetFields()
+      navigate(`/stacks/${encodeURIComponent(res.name)}`)
+    },
+    onError: (err) => setError((err as Error).message),
+  })
+
+  useEffect(() => {
+    if (createOpen) {
+      setCreateMode('edit')
+      setError('')
+      form.setFieldsValue({ name: '', content: DEFAULT_COMPOSE, dir: '', importPath: '' })
+    }
+  }, [createOpen, form])
+
+  const openCreate = () => {
+    setError('')
+    setCreateOpen(true)
+  }
+
+  const changeCreateMode = (m: CreateMode) => {
+    setCreateMode(m)
+    setError('')
+    form.setFieldsValue({ content: m === 'edit' ? DEFAULT_COMPOSE : '' })
+  }
+
+  const openPicker = (m: PickerMode) => {
+    setPickerMode(m)
+    const raw = (m === 'dir' ? form.getFieldValue('dir') : form.getFieldValue('importPath')) as
+      | string
+      | undefined
+    let initial = raw?.trim() || ''
+    if (m === 'file' && initial) initial = dirnameOf(initial)
+    setPickerInitialPath(initial)
+    setPickerOpen(true)
+  }
+
+  const applyDirPath = (p: string) => {
+    const dir = p.trim()
+    form.setFieldsValue({ dir })
+    if (dir && !form.getFieldValue('name')) {
+      form.setFieldsValue({ name: stackNameFromPath(dir, false) })
+    }
+  }
+
+  const loadYamlFile = async (rawPath: string) => {
+    const p = rawPath.trim()
+    if (!p) {
+      message.warning('请输入 YAML 文件路径')
+      return
+    }
+    setImportLoading(true)
+    try {
+      const res = await fsApi.read(p)
+      form.setFieldsValue({ importPath: res.path, content: res.content })
+      if (!form.getFieldValue('name')) {
+        form.setFieldsValue({ name: stackNameFromPath(res.path, true) })
+      }
+      setError('')
+      message.success('已加载文件内容')
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
+  const handlePick = (p: string) => {
+    setPickerOpen(false)
+    if (pickerMode === 'dir') {
+      applyDirPath(p)
+    } else {
+      void loadYamlFile(p)
+    }
   }
 
   const runBatch = (action: StackAction, names: string[]) => {
@@ -192,7 +303,7 @@ export default function StacksPage() {
       render: (name: string, row) => (
         <Space size={6}>
           <Link to={`/stacks/${encodeURIComponent(name)}`}>{name}</Link>
-          {!row.managed && <Tag>外部</Tag>}
+          {row.referenced ? <Tag color="blue">引用</Tag> : !row.managed && <Tag>外部</Tag>}
         </Space>
       ),
     },
@@ -221,7 +332,13 @@ export default function StacksPage() {
           </Button>
           <Popconfirm
             title="删除堆栈？"
-            description="将执行 docker compose down 并删除 compose 文件目录"
+            description={
+              row.managed
+                ? '将执行 docker compose down 并删除 compose 文件目录'
+                : row.referenced
+                  ? '将执行 docker compose down 并移除引用，不会删除原目录文件'
+                  : '将执行 docker compose down，不会删除原 compose 文件'
+            }
             okButtonProps={{ danger: true }}
             onConfirm={() => removeMutation.mutate(row.name)}
           >
@@ -245,10 +362,7 @@ export default function StacksPage() {
           <Button
             type="primary"
             icon={<PlusOutlined />}
-            onClick={() => {
-              setError('')
-              setCreateOpen(true)
-            }}
+            onClick={openCreate}
           >
             新建堆栈
           </Button>
@@ -363,19 +477,46 @@ export default function StacksPage() {
         title="新建堆栈"
         width={680}
         okText="创建"
-        confirmLoading={createMutation.isPending}
+        confirmLoading={createMutation.isPending || referenceMutation.isPending}
         onOk={() => form.submit()}
         onCancel={() => setCreateOpen(false)}
         destroyOnHidden
       >
         {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
+        <Segmented<CreateMode>
+          value={createMode}
+          onChange={changeCreateMode}
+          options={[
+            { label: '编写 compose', value: 'edit' },
+            { label: '引用目录', value: 'dir' },
+            { label: '导入 YAML 文件', value: 'file' },
+          ]}
+          style={{ marginBottom: 16 }}
+        />
         <Form
           form={form}
           layout="vertical"
-          initialValues={{ content: DEFAULT_COMPOSE }}
+          onValuesChange={(changed) => {
+            if (!form.getFieldValue('name')) {
+              if (changed.dir) {
+                form.setFieldsValue({ name: stackNameFromPath(String(changed.dir), false) })
+              } else if (changed.importPath) {
+                form.setFieldsValue({ name: stackNameFromPath(String(changed.importPath), true) })
+              }
+            }
+          }}
           onFinish={(v) => {
             setError('')
-            createMutation.mutate({ name: v.name.trim(), content: v.content })
+            const name = v.name.trim()
+            if (createMode === 'dir') {
+              referenceMutation.mutate({ name, dir: (v.dir ?? '').trim() })
+              return
+            }
+            if (createMode === 'file' && !(v.content ?? '').trim()) {
+              setError('请先读取 YAML 文件')
+              return
+            }
+            createMutation.mutate({ name, content: v.content ?? '' })
           }}
         >
           <Form.Item
@@ -388,14 +529,86 @@ export default function StacksPage() {
           >
             <Input placeholder="例如 myapp" />
           </Form.Item>
-          <Form.Item label="compose 文件" name="content" rules={[{ required: true, message: '请输入 compose 内容' }]}>
-            <Input.TextArea rows={14} style={{ fontFamily: 'monospace', fontSize: 12 }} />
-          </Form.Item>
+          {createMode === 'edit' && (
+            <Form.Item
+              label="compose 文件"
+              name="content"
+              rules={[{ required: true, message: '请输入 compose 内容' }]}
+            >
+              <Input.TextArea rows={14} style={{ fontFamily: 'monospace', fontSize: 12 }} />
+            </Form.Item>
+          )}
+          {createMode === 'dir' && (
+            <>
+              <Form.Item label="目录" required>
+                <Space.Compact style={{ width: '100%' }}>
+                  <Form.Item
+                    name="dir"
+                    noStyle
+                    rules={[{ required: true, message: '请输入或选择目录' }]}
+                  >
+                    <Input placeholder="/vol1/docker/myapp" />
+                  </Form.Item>
+                  <Button onClick={() => openPicker('dir')}>浏览</Button>
+                </Space.Compact>
+              </Form.Item>
+              <Typography.Text type="secondary">
+                直接引用原目录中的 compose 文件（优先 compose.yaml / compose.yml / docker-compose.yaml /
+                docker-compose.yml），不复制文件；相对路径按原目录解析，删除堆栈不会删除原目录。
+              </Typography.Text>
+            </>
+          )}
+          {createMode === 'file' && (
+            <>
+              <Form.Item label="YAML 文件" required>
+                <Space.Compact style={{ width: '100%' }}>
+                  <Form.Item
+                    name="importPath"
+                    noStyle
+                    rules={[{ required: true, message: '请输入或选择 YAML 文件' }]}
+                  >
+                    <Input placeholder="/path/to/compose.yaml" />
+                  </Form.Item>
+                  <Button onClick={() => openPicker('file')}>浏览</Button>
+                  <Button
+                    loading={importLoading}
+                    onClick={() => void loadYamlFile((form.getFieldValue('importPath') as string) || '')}
+                  >
+                    读取
+                  </Button>
+                </Space.Compact>
+              </Form.Item>
+              <Form.Item
+                label="compose 内容（读取后可继续编辑）"
+                name="content"
+                rules={[{ required: true, message: '请先读取 YAML 文件' }]}
+              >
+                <Input.TextArea
+                  rows={12}
+                  style={{ fontFamily: 'monospace', fontSize: 12 }}
+                  placeholder="选择或输入 YAML 文件后点击“读取”"
+                />
+              </Form.Item>
+              <Typography.Text type="secondary">
+                读取文件内容到编辑器，创建时保存为受管堆栈 &lt;stacks-dir&gt;/&lt;name&gt;/compose.yaml，不修改原文件。
+              </Typography.Text>
+            </>
+          )}
         </Form>
-        <Typography.Text type="secondary">
-          新建的堆栈保存为 &lt;stacks-dir&gt;/&lt;name&gt;/compose.yaml；宿主机上已有的 compose 项目通过 docker compose ls 自动识别，不限于该目录
-        </Typography.Text>
+        {createMode === 'edit' && (
+          <Typography.Text type="secondary">
+            新建的堆栈保存为 &lt;stacks-dir&gt;/&lt;name&gt;/compose.yaml；宿主机上已有的 compose
+            项目通过 docker compose ls 自动识别，不限于该目录
+          </Typography.Text>
+        )}
       </Modal>
+      <PathPickerModal
+        open={pickerOpen}
+        mode={pickerMode}
+        initialPath={pickerInitialPath}
+        onCancel={() => setPickerOpen(false)}
+        onSelect={handlePick}
+      />
     </div>
   )
 }

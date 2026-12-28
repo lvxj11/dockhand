@@ -5,6 +5,7 @@ import "net/http"
 func (s *Server) registerStacks(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/stacks", s.handleStacks)
 	mux.HandleFunc("POST /api/stacks", s.handleCreateStack)
+	mux.HandleFunc("POST /api/stacks/reference", s.handleReferenceStack)
 	mux.HandleFunc("DELETE /api/stacks/{name}", s.handleDeleteStack)
 	mux.HandleFunc("GET /api/stacks/{name}/file", s.handleStackFile)
 	mux.HandleFunc("PUT /api/stacks/{name}/file", s.handleSaveStackFile)
@@ -32,6 +33,23 @@ func (s *Server) handleCreateStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item, err := s.stacks.Create(req.Name, req.Content)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) handleReferenceStack(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+		Dir  string `json:"dir"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		handleErr(w, err)
+		return
+	}
+	item, err := s.stacks.CreateReference(r.Context(), req.Name, req.Dir)
 	if err != nil {
 		handleErr(w, err)
 		return

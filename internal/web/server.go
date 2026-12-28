@@ -53,6 +53,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerContainers(mux)
 	s.registerImages(mux)
 	s.registerStacks(mux)
+	s.registerFS(mux)
 	s.registerNetworks(mux)
 	s.registerVolumes(mux)
 	s.registerEvents(mux)

@@ -10,6 +10,8 @@ export const stacksApi = {
   list: () => api.get<StackSummary[]>('/api/stacks'),
   create: (name: string, content: string) =>
     api.post<StackSummary>('/api/stacks', { name, content }),
+  reference: (name: string, dir: string) =>
+    api.post<StackSummary>('/api/stacks/reference', { name, dir }),
   remove: (name: string) => api.del<Ok>(`/api/stacks/${encodeURIComponent(name)}`),
   file: (name: string) =>
     api.get<StackFile>(`/api/stacks/${encodeURIComponent(name)}/file`),

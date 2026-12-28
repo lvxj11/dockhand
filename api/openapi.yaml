@@ -460,6 +460,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StackSummary"
+  /api/stacks/reference:
+    post:
+      tags: [Stacks]
+      operationId: referenceStack
+      summary: 引用宿主机已有目录创建堆栈（不复制 compose 文件）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReferenceStackRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StackSummary"
+  /api/fs/list:
+    get:
+      tags: [System]
+      operationId: listFS
+      summary: 浏览宿主机目录与 YAML 文件（用于选择堆栈目录或导入 compose 文件）
+      parameters:
+        - name: path
+          in: query
+          schema:
+            type: string
+          description: 绝对路径；为空时默认打开受管堆栈目录
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FsList"
+  /api/fs/read:
+    get:
+      tags: [System]
+      operationId: readFSFile
+      summary: 读取宿主机 YAML 文件内容（用于导入 compose 到编辑器）
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FsFile"
   /api/stacks/{name}:
     parameters:
       - $ref: "#/components/parameters/StackName"
@@ -1351,7 +1405,7 @@ components:
     # ---- Stacks ----
     StackSummary:
       type: object
-      required: [name, status, configFiles, dir, managed]
+      required: [name, status, configFiles, dir, managed, referenced]
       properties:
         name:
           type: string
@@ -1366,6 +1420,9 @@ components:
         managed:
           type: boolean
           description: 是否位于面板受管堆栈目录中
+        referenced:
+          type: boolean
+          description: 是否通过引用宿主机目录创建（不复制 compose 文件）
     StackContainer:
       type: object
       required: [Name, Service, State, Health, Status, Ports]
@@ -1389,6 +1446,47 @@ components:
         content:
           type: string
         path:
+          type: string
+    ReferenceStackRequest:
+      type: object
+      required: [name, dir]
+      properties:
+        name:
+          type: string
+        dir:
+          type: string
+          description: 宿主机上的目录绝对路径，需包含 compose.yaml/compose.yml/docker-compose.yaml/docker-compose.yml
+    FsEntry:
+      type: object
+      required: [name, path]
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+    FsList:
+      type: object
+      required: [path, parent, dirs, files]
+      properties:
+        path:
+          type: string
+        parent:
+          type: string
+        dirs:
+          type: array
+          items:
+            $ref: "#/components/schemas/FsEntry"
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/FsEntry"
+    FsFile:
+      type: object
+      required: [path, content]
+      properties:
+        path:
+          type: string
+        content:
           type: string
     CreateStackRequest:
       type: object

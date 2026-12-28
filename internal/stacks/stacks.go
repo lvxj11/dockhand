@@ -26,7 +26,17 @@ var (
 	ErrInvalid   = errors.New("invalid argument")
 )
 
-const maxComposeSize = 1 << 20 // 1 MiB
+const (
+	maxComposeSize = 1 << 20 // 1 MiB
+	refMarkerName  = ".dockhand-ref"
+)
+
+var composeFileCandidates = []string{
+	"compose.yaml",
+	"compose.yml",
+	"docker-compose.yaml",
+	"docker-compose.yml",
+}
 
 type Service struct {
 	Docker *docker.Client
@@ -39,6 +49,7 @@ type Summary struct {
 	ConfigFiles []string `json:"configFiles"`
 	Dir         string   `json:"dir"`
 	Managed     bool     `json:"managed"`
+	Referenced  bool     `json:"referenced"`
 }
 
 type Container struct {
@@ -68,12 +79,45 @@ func (s *Service) isManaged(name string) bool {
 	return err == nil
 }
 
+func (s *Service) refDir(name string) string {
+	return filepath.Join(s.Dir, name)
+}
+
+func (s *Service) refTarget(name string) (string, bool) {
+	if !createNameRe.MatchString(name) {
+		return "", false
+	}
+	b, err := os.ReadFile(filepath.Join(s.refDir(name), refMarkerName))
+	if err != nil {
+		return "", false
+	}
+	target := strings.TrimSpace(string(b))
+	if target == "" || !filepath.IsAbs(target) {
+		return "", false
+	}
+	if fi, err := os.Stat(target); err != nil || !fi.Mode().IsRegular() {
+		return "", false
+	}
+	return target, true
+}
+
+func findComposeFile(dir string) (string, error) {
+	for _, name := range composeFileCandidates {
+		fp := filepath.Join(dir, name)
+		if fi, err := os.Stat(fp); err == nil && fi.Mode().IsRegular() {
+			return fp, nil
+		}
+	}
+	return "", invalidf("目录中没有找到 compose 文件（%s）", strings.Join(composeFileCandidates, " / "))
+}
+
 // project describes how to invoke docker compose for a stack: its name and
 // the compose file(s) to pass via -f.
 type project struct {
 	Name    string
 	Files   []string
 	Managed bool
+	RefDir  string
 }
 
 func (p *project) composeArgs(args ...string) []string {
@@ -138,19 +182,32 @@ func (s *Service) List(ctx context.Context) ([]Summary, error) {
 			continue
 		}
 		fp := s.managedPath(e.Name())
-		if _, err := os.Stat(fp); err != nil {
+		if _, err := os.Stat(fp); err == nil {
+			item := Summary{
+				Name:        e.Name(),
+				ConfigFiles: []string{fp},
+				Dir:         filepath.Join(s.Dir, e.Name()),
+				Managed:     true,
+			}
+			if entry, ok := ls[e.Name()]; ok {
+				item.Status = entry.Status
+			}
+			byName[e.Name()] = item
 			continue
 		}
-		item := Summary{
-			Name:        e.Name(),
-			ConfigFiles: []string{fp},
-			Dir:         filepath.Join(s.Dir, e.Name()),
-			Managed:     true,
+		if target, ok := s.refTarget(e.Name()); ok {
+			item := Summary{
+				Name:        e.Name(),
+				ConfigFiles: []string{target},
+				Dir:         filepath.Dir(target),
+				Managed:     false,
+				Referenced:  true,
+			}
+			if entry, ok := ls[e.Name()]; ok {
+				item.Status = entry.Status
+			}
+			byName[e.Name()] = item
 		}
-		if entry, ok := ls[e.Name()]; ok {
-			item.Status = entry.Status
-		}
-		byName[e.Name()] = item
 	}
 
 	// Everything else discovered through docker compose ls (any directory).
@@ -192,6 +249,9 @@ func (s *Service) resolve(ctx context.Context, name string) (*project, error) {
 	if s.isManaged(name) {
 		return &project{Name: name, Files: []string{s.managedPath(name)}, Managed: true}, nil
 	}
+	if target, ok := s.refTarget(name); ok {
+		return &project{Name: name, Files: []string{target}, RefDir: s.refDir(name)}, nil
+	}
 	entry, ok := s.composeLS(ctx)[name]
 	if !ok {
 		return nil, invalidf("堆栈 %s 不存在", name)
@@ -232,6 +292,60 @@ func (s *Service) Create(name, content string) (*Summary, error) {
 		ConfigFiles: []string{fp},
 		Dir:         filepath.Dir(fp),
 		Managed:     true,
+	}, nil
+}
+
+// CreateReference registers an existing directory on the host without copying
+// its compose file. Relative paths in the compose file stay relative to that
+// directory.
+func (s *Service) CreateReference(ctx context.Context, name, dir string) (*Summary, error) {
+	if !createNameRe.MatchString(name) {
+		return nil, invalidf("堆栈名只能包含小写字母、数字、- 和 _，且以字母或数字开头")
+	}
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return nil, invalidf("目录不能为空")
+	}
+	if !filepath.IsAbs(dir) {
+		return nil, invalidf("目录必须是绝对路径")
+	}
+	dir = filepath.Clean(dir)
+	fi, err := os.Stat(dir)
+	if err != nil || !fi.IsDir() {
+		return nil, invalidf("目录不存在或不是目录: %s", dir)
+	}
+	target, err := findComposeFile(dir)
+	if err != nil {
+		return nil, err
+	}
+	content, err := os.ReadFile(target)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkContent(string(content)); err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(s.refDir(name)); err == nil {
+		return nil, invalidf("堆栈 %s 已存在", name)
+	}
+	if _, ok := s.composeLS(ctx)[name]; ok {
+		return nil, invalidf("堆栈 %s 已存在", name)
+	}
+	refDir := s.refDir(name)
+	if err := os.MkdirAll(refDir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(refDir, refMarkerName), []byte(target+"\n"), 0o644); err != nil {
+		_ = os.RemoveAll(refDir)
+		return nil, err
+	}
+	return &Summary{
+		Name:        name,
+		Status:      "",
+		ConfigFiles: []string{target},
+		Dir:         filepath.Dir(target),
+		Managed:     false,
+		Referenced:  true,
 	}, nil
 }
 
@@ -282,6 +396,9 @@ func (s *Service) Delete(ctx context.Context, name string) error {
 	_, _ = s.Docker.Run(ctx, p.composeArgs("down")...)
 	if p.Managed {
 		return os.RemoveAll(filepath.Dir(p.Files[0]))
+	}
+	if p.RefDir != "" {
+		return os.RemoveAll(p.RefDir)
 	}
 	return nil
 }

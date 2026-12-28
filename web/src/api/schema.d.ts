@@ -425,6 +425,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stacks/reference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 引用宿主机已有目录创建堆栈（不复制 compose 文件） */
+        post: operations["referenceStack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fs/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 浏览宿主机目录与 YAML 文件（用于选择堆栈目录或导入 compose 文件） */
+        get: operations["listFS"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fs/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取宿主机 YAML 文件内容（用于导入 compose 到编辑器） */
+        get: operations["readFSFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stacks/{name}": {
         parameters: {
             query?: never;
@@ -952,6 +1003,8 @@ export interface components {
             dir: string;
             /** @description 是否位于面板受管堆栈目录中 */
             managed: boolean;
+            /** @description 是否通过引用宿主机目录创建（不复制 compose 文件） */
+            referenced: boolean;
         };
         StackContainer: {
             Name: string;
@@ -964,6 +1017,25 @@ export interface components {
         StackFile: {
             content: string;
             path: string;
+        };
+        ReferenceStackRequest: {
+            name: string;
+            /** @description 宿主机上的目录绝对路径，需包含 compose.yaml/compose.yml/docker-compose.yaml/docker-compose.yml */
+            dir: string;
+        };
+        FsEntry: {
+            name: string;
+            path: string;
+        };
+        FsList: {
+            path: string;
+            parent: string;
+            dirs: components["schemas"]["FsEntry"][];
+            files: components["schemas"]["FsEntry"][];
+        };
+        FsFile: {
+            path: string;
+            content: string;
         };
         CreateStackRequest: {
             name: string;
@@ -1681,6 +1753,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StackSummary"];
+                };
+            };
+        };
+    };
+    referenceStack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferenceStackRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StackSummary"];
+                };
+            };
+        };
+    };
+    listFS: {
+        parameters: {
+            query?: {
+                /** @description 绝对路径；为空时默认打开受管堆栈目录 */
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FsList"];
+                };
+            };
+        };
+    };
+    readFSFile: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FsFile"];
                 };
             };
         };
