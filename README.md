@@ -89,3 +89,7 @@ read -rs -p "密码: " PW && printf '%s' "$PW" | ./dockhand-linux-amd64 -hash-pa
 - [开发说明](docs/development.md)
 - [发布流程](docs/release.md)
 - [fnOS 离线包](docs/fnos.md)
+
+## 许可证
+
+[MIT](LICENSE)
