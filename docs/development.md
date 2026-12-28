@@ -17,7 +17,7 @@ internal/docker/         docker CLI 封装，按模块拆文件（containers/ima
 internal/stacks/         compose 堆栈管理（docker compose ls 发现 + 受管目录）
 internal/web/            HTTP handler + SSE，按模块拆文件
 web/                     前端工程（src/api、src/pages、src/components、src/hooks）
-docs/                    项目文档（开发、发布、antd 离线参考）
+docs/                    项目文档（功能、配置、fnOS、开发、发布、antd 离线参考）
 run/                     构建产物与运行数据（已 gitignore）
 ```
 
