@@ -1,6 +1,19 @@
 # dockhand 配置示例。复制为程序目录下的 config.toml 后按需修改；
 # 命令行参数（-listen / -stacks-dir）优先于本文件。
-listen = "127.0.0.1:8080"
+listen = "0.0.0.0:8080"
+# 仅本机访问可改为：
+# listen = "127.0.0.1:8080"
 # 也可以写成本机所在网段，自动绑定该网段内的本机网卡地址：
 # listen = "192.168.56.0/24:8080"
 stacks_dir = "stacks"
+
+# 单用户登录认证（飞牛统一网关模式不需要）
+# 留空时首次打开网页会进入初始化界面，设置后自动写入本文件（权限 0600）
+auth_user = "admin"
+# 也可以预先填写：用 ./dockhand -hash-password 生成
+# auth_password_hash = "pbkdf2-sha256$600000$..."
+# 或直接填写明文密码（请限制 config.toml 文件权限）
+# auth_password = "change-me"
+
+# 允许访问的来源 IP 或网段（独立模式；留空或注释表示允许所有，飞牛网关模式忽略）
+# allowed_ips = ["192.168.1.0/24", "127.0.0.1"]

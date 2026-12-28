@@ -4,9 +4,10 @@
       "title": "Dockhand",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
-      "protocol": "http",
-      "port": "28467",
-      "url": "/",
+      "protocol": "",
+      "gatewayPrefix": "/app/dockhand",
+      "gatewaySocket": "app.sock",
+      "url": "/app/dockhand",
       "allUsers": false,
       "control": {
         "accessPerm": "readonly"

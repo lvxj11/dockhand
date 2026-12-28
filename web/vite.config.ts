@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 // Dev: Vite serves the SPA and proxies /api to the Go server on :8080.
 // Prod: `vite build` emits web/dist, which Go embeds via //go:embed.
 export default defineConfig({
+  base: './',
   plugins: [react()],
   server: {
     proxy: {

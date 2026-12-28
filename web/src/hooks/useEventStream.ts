@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { withBase } from '../api/client'
 
 /**
  * Subscribes to a GET SSE endpoint. `events` maps event names to handlers
@@ -18,7 +19,7 @@ export function useEventStream(
       setConnected(false)
       return
     }
-    const es = new EventSource(url)
+    const es = new EventSource(withBase(url))
     es.onopen = () => setConnected(true)
     es.onerror = () => setConnected(false)
     const names = keys.split(',').filter(Boolean)

@@ -1,4 +1,4 @@
-import { Layout, Menu, Segmented, Space, Typography, theme } from 'antd'
+import { App, Button, Layout, Menu, Segmented, Space, Typography, theme } from 'antd'
 import type { MenuProps } from 'antd'
 import {
   AppstoreOutlined,
@@ -14,6 +14,10 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { LogoutOutlined } from '@ant-design/icons'
+import { authApi } from '../api/auth'
+import { withBase } from '../api/client'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
@@ -44,8 +48,20 @@ export default function AppLayout({
   setMode: (m: ThemeMode) => void
 }) {
   const { token } = theme.useToken()
+  const { message } = App.useApp()
   const navigate = useNavigate()
   const location = useLocation()
+  const qc = useQueryClient()
+  const auth = useQuery({ queryKey: ['auth'], queryFn: authApi.status, staleTime: Infinity })
+
+  const logout = async () => {
+    try {
+      await authApi.logout()
+      await qc.invalidateQueries({ queryKey: ['auth'] })
+    } catch (err) {
+      message.error((err as Error).message)
+    }
+  }
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -70,7 +86,7 @@ export default function AppLayout({
             letterSpacing: 0.5,
           }}
         >
-          <img src="/logo.png" alt="dockhand" width={28} height={28} style={{ display: 'block' }} />
+          <img src={withBase('/logo.png')} alt="dockhand" width={28} height={28} style={{ display: 'block' }} />
           dockhand
           <span
             style={{
@@ -117,6 +133,11 @@ export default function AppLayout({
                 { value: 'system', icon: <DesktopOutlined />, label: '跟随系统' },
               ]}
             />
+            {auth.data?.authEnabled && (
+              <Button icon={<LogoutOutlined />} onClick={() => void logout()}>
+                {auth.data.username || '退出'}
+              </Button>
+            )}
           </Space>
         </Layout.Header>
         <Layout.Content style={{ padding: 24, maxWidth: 1440, width: '100%', margin: '0 auto' }}>

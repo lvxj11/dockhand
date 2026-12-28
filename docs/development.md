@@ -10,7 +10,8 @@
 
 ```
 main.go                  入口：embed 前端、加载配置与参数、启动 HTTP 服务
-internal/config/         TOML 配置加载（listen、stacks_dir）
+internal/config/         TOML 配置加载（listen、stacks_dir、单用户认证）
+internal/auth/           单用户密码哈希（PBKDF2-HMAC-SHA256）
 api/openapi.yaml         API 契约（前端类型由此生成）
 internal/docker/         docker CLI 封装，按模块拆文件（containers/images/networks/volumes/system/registry）
 internal/stacks/         compose 堆栈管理（docker compose ls 发现 + 受管目录）
@@ -42,6 +43,15 @@ make dev-web   # Vite 开发服务器，代理 /api 到 :8080
 - SSE 三类用途：持续流（容器日志/统计、堆栈日志、全局事件）、长任务进度（镜像 pull / pull-all / prune、存储卷 prune、compose 动作）
 - 修改 antd 代码前可用 `antd info <组件>` 查询 API，改完跑 `antd lint ./src`
 - 数据不落库：Docker 状态实时查询，面板配置来自 `config.toml` / 命令行参数
+
+## 认证与网关模式
+
+- 独立运行：`internal/web/auth.go` 提供单用户登录（`/api/auth/status|login|logout|setup`）。密码用 `internal/auth` 的 PBKDF2-HMAC-SHA256 哈希校验（或明文配置常量时间比较），登录后下发 HttpOnly + SameSite=Lax 的 HMAC 签名 Cookie，有效期 30 天（服务重启后内存密钥重新生成，需重新登录）。
+- 首次初始化：配置中没有 `auth_password_hash` / `auth_password` 时进入 setup 模式；除 `/api/auth/status`、`/api/auth/setup` 等公开路径外，API 返回 403。`POST /api/auth/setup` 加互斥锁只允许成功一次，密码哈希通过 `config.SaveAuth` 写入 `config.toml`（权限 0600），同时签发会话并关闭初始化入口。
+- 登录限流：`internal/web/login_limit.go` 按客户端 IP（`RemoteAddr`）记录尝试；连续失败 3 次触发分级禁用（5 分钟 → 15 分钟 → 30 分钟 → 1 小时，成功登录或 24 小时未再触发重置），每分钟最多 10 次登录请求；另设全局失败计数（5 分钟内累计 10 次失败则所有 IP 冷却 5 分钟），超限返回 429 + `Retry-After`。密码校验用容量为 2 的信号量限制全局并发，排队超过 2 秒返回 429；失败登录通过标准日志记录来源 IP 与尝试的用户名（不记录密码）。
+- 来源白名单：`allowed_ips` / `-allowed-ips` 解析为 `netip.Prefix` 列表（支持单 IP 与 CIDR），独立模式在认证中间件最外层校验来源 IP，未命中返回 403；网关模式跳过该校验。
+- 飞牛统一网关模式（`-gateway`）：只允许 `unix:/path` 监听；跳过面板密码，要求每个请求带 `X-Trim-Isadmin: true`，否则返回 403；服务挂在 `/app/dockhand` 前缀下，外层中间件剥离前缀后交给根路径的 API/SPA。
+- 网关模式下服务端在 `index.html` 中注入 `<base href="/app/dockhand/">` 与 `<meta name="dockhand-base" content="/app/dockhand">`；前端 `withBase()` 给 API/SSE 请求加前缀，`BrowserRouter` 使用同一前缀作为 basename。Vite 使用 `base: './'`，资源路径为相对路径，同一份构建同时支持根路径与网关前缀。
 
 ## 镜像更新检查
 

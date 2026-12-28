@@ -21,10 +21,31 @@ export class ApiError extends Error {
   }
 }
 
+/** Runtime base path injected by the Go server (e.g. /app/dockhand in fnOS gateway mode). */
+export function basePath(): string {
+  return document.querySelector('meta[name="dockhand-base"]')?.getAttribute('content') ?? ''
+}
+
+/** Prefix an app-absolute path with the runtime base path. */
+export function withBase(path: string): string {
+  const base = basePath()
+  if (!base || !path.startsWith('/')) return path
+  return base + path
+}
+
+function notifyUnauthorized(path: string) {
+  if (path.startsWith('/api/auth/')) return
+  window.dispatchEvent(new CustomEvent('dockhand:unauthorized'))
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (init?.body) headers['Content-Type'] = 'application/json'
-  const res = await fetch(path, { ...init, headers: { ...headers, ...init?.headers } })
+  const res = await fetch(withBase(path), {
+    ...init,
+    headers: { ...headers, ...init?.headers },
+  })
+  if (res.status === 401) notifyUnauthorized(path)
   if (!res.ok) throw new ApiError(await parseError(res), res.status)
   return (await res.json()) as T
 }
@@ -57,7 +78,7 @@ export async function postSSE(
 ): Promise<void> {
   let res: Response
   try {
-    res = await fetch(path, {
+    res = await fetch(withBase(path), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
       body: JSON.stringify(body),
@@ -68,6 +89,7 @@ export async function postSSE(
     handlers.onError?.((err as Error).message)
     return
   }
+  if (res.status === 401) notifyUnauthorized(path)
   if (!res.ok || !res.body) {
     handlers.onError?.(await parseError(res))
     return

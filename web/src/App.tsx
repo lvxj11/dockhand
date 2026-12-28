@@ -1,8 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { App as AntApp, ConfigProvider, Result, Spin, theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { Route, Routes } from 'react-router-dom'
 import AppLayout, { type ThemeMode } from './layout/AppLayout'
+import LoginPage from './pages/LoginPage'
+import SetupPage from './pages/SetupPage'
+import { authApi } from './api/auth'
 
 const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage'))
 const ContainersPage = lazy(() => import('./pages/containers/ContainersPage'))
@@ -58,8 +62,9 @@ export default function App() {
   return (
     <ConfigProvider locale={zhCN} theme={{ algorithm }}>
       <AntApp>
-        <Suspense fallback={<div style={{ padding: 64, textAlign: 'center' }}><Spin /></div>}>
-          <Routes>
+        <AuthGate>
+          <Suspense fallback={<div style={{ padding: 64, textAlign: 'center' }}><Spin /></div>}>
+            <Routes>
         <Route element={<AppLayout mode={mode} setMode={setMode} />}>
           <Route index element={<DashboardPage />} />
           <Route path="containers" element={<ContainersPage />} />
@@ -76,9 +81,52 @@ export default function App() {
             element={<Result status="404" title="页面不存在" subTitle="请从左侧菜单选择功能" />}
           />
         </Route>
-          </Routes>
-        </Suspense>
+            </Routes>
+          </Suspense>
+        </AuthGate>
       </AntApp>
     </ConfigProvider>
   )
+}
+
+function AuthGate({ children }: { children: React.ReactNode }) {
+  const qc = useQueryClient()
+  const status = useQuery({
+    queryKey: ['auth'],
+    queryFn: authApi.status,
+    retry: false,
+    staleTime: Infinity,
+  })
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      void qc.invalidateQueries({ queryKey: ['auth'] })
+    }
+    window.addEventListener('dockhand:unauthorized', onUnauthorized)
+    return () => window.removeEventListener('dockhand:unauthorized', onUnauthorized)
+  }, [qc])
+
+  if (status.isLoading) {
+    return (
+      <div style={{ padding: 64, textAlign: 'center' }}>
+        <Spin />
+      </div>
+    )
+  }
+  if (status.isError) {
+    return (
+      <Result
+        status="error"
+        title="无法获取登录状态"
+        subTitle={(status.error as Error).message}
+      />
+    )
+  }
+  if (status.data?.setupRequired) {
+    return <SetupPage />
+  }
+  if (!status.data?.authenticated) {
+    return <LoginPage />
+  }
+  return <>{children}</>
 }

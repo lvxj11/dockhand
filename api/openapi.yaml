@@ -6,6 +6,7 @@ info:
     dockhand 管理面板的后端契约，前端类型由此生成。
     后端直接封装 docker CLI，每个接口对应明确的 docker 命令。
 tags:
+  - name: Auth
   - name: System
   - name: Containers
   - name: Images
@@ -14,6 +15,77 @@ tags:
   - name: Volumes
   - name: Events
 paths:
+  /api/auth/status:
+    get:
+      tags: [Auth]
+      operationId: getAuthStatus
+      summary: 当前登录状态（独立模式为单用户会话，网关模式复用飞牛管理员校验）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthStatus"
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: 单用户登录并设置会话 Cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthStatus"
+        "401":
+          description: 用户名或密码错误
+        "429":
+          description: 登录失败次数过多或请求过于频繁，响应带 Retry-After
+
+  /api/auth/setup:
+    post:
+      tags: [Auth]
+      operationId: setup
+      summary: 首次初始化单用户账号密码并写入配置文件
+      description: 仅在尚未配置登录凭据时可用；初始化完成后再次调用返回 409。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthStatus"
+        "409":
+          description: 面板已初始化
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: 清除登录会话
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+
   /api/health:
     get:
       tags: [System]
@@ -740,6 +812,31 @@ components:
       schema:
         type: string
   schemas:
+    AuthStatus:
+      type: object
+      required: [gateway, authEnabled, authenticated, setupRequired]
+      properties:
+        gateway:
+          type: boolean
+          description: 是否运行在飞牛统一网关模式
+        authEnabled:
+          type: boolean
+          description: 是否启用面板自身登录认证
+        authenticated:
+          type: boolean
+        setupRequired:
+          type: boolean
+          description: 尚未设置登录凭据，需要首次初始化
+        username:
+          type: string
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
     Ok:
       type: object
       required: [ok]

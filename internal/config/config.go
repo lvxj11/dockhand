@@ -13,14 +13,19 @@ import (
 )
 
 type Config struct {
-	Listen    string `toml:"listen"`
-	StacksDir string `toml:"stacks_dir"`
+	Listen           string   `toml:"listen"`
+	StacksDir        string   `toml:"stacks_dir"`
+	AuthUser         string   `toml:"auth_user"`
+	AuthPassword     string   `toml:"auth_password"`
+	AuthPasswordHash string   `toml:"auth_password_hash"`
+	AllowedIPs       []string `toml:"allowed_ips"`
 }
 
 func Default() Config {
 	return Config{
-		Listen:    "127.0.0.1:8080",
+		Listen:    "0.0.0.0:8080",
 		StacksDir: "stacks",
+		AuthUser:  "admin",
 	}
 }
 
@@ -50,6 +55,12 @@ func Load(path string, cfg *Config) (found bool, err error) {
 // part may be an IP, a hostname, or a CIDR such as 192.168.56.0/24; for a CIDR
 // the local interface address inside that network is used.
 func ResolveListen(addr string) (string, error) {
+	if strings.HasPrefix(addr, "unix:") {
+		if strings.TrimPrefix(addr, "unix:") == "" {
+			return "", fmt.Errorf("invalid listen address %q: empty socket path", addr)
+		}
+		return addr, nil
+	}
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return "", fmt.Errorf("invalid listen address %q: %w", addr, err)
@@ -89,4 +100,43 @@ func ResolveListen(addr string) (string, error) {
 	}
 	sort.Strings(candidates)
 	return net.JoinHostPort(candidates[0], port), nil
+}
+
+// SaveAuth stores the single-user credentials in the TOML config file,
+// preserving other top-level settings and dropping any previous auth fields.
+func SaveAuth(path, username, passwordHash string) error {
+	var existing []byte
+	data, err := os.ReadFile(path)
+	if err == nil {
+		existing = data
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	lines := strings.Split(string(existing), "\n")
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "auth_user") || strings.HasPrefix(trimmed, "auth_password") {
+			key := trimmed
+			if i := strings.IndexAny(trimmed, "= \t"); i >= 0 {
+				key = trimmed[:i]
+			}
+			switch key {
+			case "auth_user", "auth_password", "auth_password_hash":
+				continue
+			}
+		}
+		kept = append(kept, line)
+	}
+	body := strings.TrimRight(strings.Join(kept, "\n"), "\n")
+	authLines := fmt.Sprintf("auth_user = %q\nauth_password_hash = %q\n", username, passwordHash)
+	if body == "" {
+		body = authLines
+	} else {
+		body = authLines + body + "\n"
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
 }
