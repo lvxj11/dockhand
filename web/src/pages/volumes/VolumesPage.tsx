@@ -27,7 +27,7 @@ import {
 } from '../../api/volumes'
 import { PageTitle } from '../../layout/AppLayout'
 
-type VolumePreset = 'local' | 'bind' | 'nfs' | 'cifs' | 'tmpfs' | 'block'
+type VolumePreset = 'local' | 'bind' | 'nfs' | 'cifs' | 'tmpfs' | 'block' | 'custom'
 
 type VolumeFormValues = {
   name: string
@@ -44,6 +44,73 @@ type VolumeFormValues = {
   tmpfsSize?: string
   fsType?: string
   blockDevice?: string
+  customOpts?: string
+}
+
+function tokenizeOptArgs(text: string): { tokens?: string[]; error?: string } {
+  const tokens: string[] = []
+  let cur = ''
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (quote) {
+      if (ch === quote) {
+        quote = null
+      } else if (ch === '\\' && quote === '"' && i + 1 < text.length) {
+        cur += text[++i]
+      } else {
+        cur += ch
+      }
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      continue
+    }
+    if (ch === '\\' && i + 1 < text.length) {
+      cur += text[++i]
+      continue
+    }
+    if (/\s/.test(ch)) {
+      if (cur) {
+        tokens.push(cur)
+        cur = ''
+      }
+      continue
+    }
+    cur += ch
+  }
+  if (quote) return { error: '引号未闭合' }
+  if (cur) tokens.push(cur)
+  return { tokens }
+}
+
+function parseOptArgs(text: string): { options?: Record<string, string>; error?: string } {
+  const cleaned = text
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('#'))
+    .join('\n')
+  const tokenized = tokenizeOptArgs(cleaned)
+  if (tokenized.error) return { error: tokenized.error }
+  const tokens = tokenized.tokens ?? []
+  const options: Record<string, string> = {}
+  for (let i = 0; i < tokens.length; i++) {
+    let tok = tokens[i]
+    if (tok === '--opt' || tok === '-o') {
+      if (i + 1 >= tokens.length) return { error: `${tok} 后缺少 key=value` }
+      tok = tokens[++i]
+    } else if (tok.startsWith('--opt=')) {
+      tok = tok.slice('--opt='.length)
+    } else if (tok.startsWith('-o=')) {
+      tok = tok.slice('-o='.length)
+    }
+    const eq = tok.indexOf('=')
+    if (eq <= 0) return { error: `无法解析选项 ${tok}，应为 key=value` }
+    const key = tok.slice(0, eq).trim()
+    if (!key) return { error: '选项名不能为空' }
+    options[key] = tok.slice(eq + 1)
+  }
+  return { options }
 }
 
 function buildCreateVolumeRequest(v: VolumeFormValues): CreateVolumeRequest {
@@ -264,6 +331,23 @@ export default function VolumesPage() {
           initialValues={{ preset: 'local', tmpfsSize: '100m', fsType: 'ext4' }}
           onFinish={(v) => {
             setError('')
+            if (v.preset === 'custom') {
+              const parsed = parseOptArgs(v.customOpts ?? '')
+              if (parsed.error) {
+                setError(parsed.error)
+                return
+              }
+              if (!parsed.options || Object.keys(parsed.options).length === 0) {
+                setError('请输入至少一个 --opt 选项')
+                return
+              }
+              createMutation.mutate({
+                name: v.name.trim(),
+                driver: 'local',
+                options: parsed.options,
+              })
+              return
+            }
             createMutation.mutate(buildCreateVolumeRequest(v))
           }}
         >
@@ -286,6 +370,7 @@ export default function VolumesPage() {
                 { value: 'cifs', label: 'CIFS / SMB 共享' },
                 { value: 'tmpfs', label: 'tmpfs（内存卷）' },
                 { value: 'block', label: '已有块设备 / 文件系统' },
+                { value: 'custom', label: '自定义（手动输入 --opt）' },
               ]}
             />
           </Form.Item>
@@ -433,6 +518,27 @@ export default function VolumesPage() {
             <Typography.Text type="secondary">
               使用内置 local 驱动，数据保存在 Docker 数据目录下的 volumes 中。
             </Typography.Text>
+          )}
+
+          {preset === 'custom' && (
+            <>
+              <Form.Item
+                label="--opt 选项"
+                name="customOpts"
+                rules={[{ required: true, message: '请输入 --opt 选项' }]}
+              >
+                <Input.TextArea
+                  rows={5}
+                  style={{ fontFamily: 'monospace', fontSize: 12 }}
+                  placeholder={
+                    '--opt type=nfs --opt o=addr=192.168.1.10,rw --opt device=:/volume1/docker'
+                  }
+                />
+              </Form.Item>
+              <Typography.Text type="secondary">
+                支持直接粘贴完整 --opt 参数（空格分隔），或每行写一个 key=value；引号可包裹含空格的值；使用内置 local 驱动。
+              </Typography.Text>
+            </>
           )}
         </Form>
       </Modal>
