@@ -18,7 +18,6 @@ import {
 import type { TableProps } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Line } from '@ant-design/charts'
 import {
   containersApi,
   type ContainerStats,
@@ -26,6 +25,7 @@ import {
 } from '../../api/containers'
 import StatusTag from '../../components/StatusTag'
 import LogViewer, { type LogEntry } from '../../components/LogViewer'
+import TrendLine from '../../components/TrendLine'
 import { useEventStream } from '../../hooks/useEventStream'
 import type { Schemas } from '../../api/client'
 
@@ -262,7 +262,7 @@ export default function ContainerDetailPage() {
         <Col xs={24} lg={12}>
           <Card size="small" title="CPU 使用率 (%)">
             {cpuData.length > 0 ? (
-              <Line data={cpuData} xField="time" yField="value" height={200} />
+              <TrendLine data={cpuData} height={200} />
             ) : (
               <Typography.Text type="secondary">等待采样…</Typography.Text>
             )}
@@ -271,7 +271,7 @@ export default function ContainerDetailPage() {
         <Col xs={24} lg={12}>
           <Card size="small" title="内存占用 (MiB)">
             {memData.length > 0 ? (
-              <Line data={memData} xField="time" yField="value" height={200} />
+              <TrendLine data={memData} height={200} />
             ) : (
               <Typography.Text type="secondary">等待采样…</Typography.Text>
             )}

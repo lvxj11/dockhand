@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Card, Col, Descriptions, Empty, Row, Statistic, Table, Typography } from 'antd'
 import type { TableProps } from 'antd'
-import { Line } from '@ant-design/charts'
 import { BlockOutlined, ContainerOutlined, DatabaseOutlined, GlobalOutlined } from '@ant-design/icons'
 import { systemApi, type DiskUsage } from '../../api/system'
 import type { Schemas } from '../../api/client'
 import { PageTitle } from '../../layout/AppLayout'
+import TrendLine from '../../components/TrendLine'
 
 type StatRow = Schemas['ContainerStats']
 interface Point {
@@ -161,7 +161,7 @@ export default function DashboardPage() {
             extra={<Typography.Text type="secondary">{latest ? `${latest.cpu.toFixed(2)}%` : '-'}</Typography.Text>}
           >
             {cpuData.length > 0 ? (
-              <Line data={cpuData} xField="time" yField="value" height={220} />
+              <TrendLine data={cpuData} height={220} />
             ) : (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="等待采样…" style={{ height: 220 }} />
             )}
@@ -174,7 +174,7 @@ export default function DashboardPage() {
             extra={<Typography.Text type="secondary">{latest ? `${latest.mem.toFixed(1)} MiB` : '-'}</Typography.Text>}
           >
             {memData.length > 0 ? (
-              <Line data={memData} xField="time" yField="value" height={220} />
+              <TrendLine data={memData} height={220} />
             ) : (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="等待采样…" style={{ height: 220 }} />
             )}

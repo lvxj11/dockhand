@@ -7,6 +7,7 @@ import AppLayout, { type ThemeMode } from './layout/AppLayout'
 import LoginPage from './pages/LoginPage'
 import SetupPage from './pages/SetupPage'
 import { authApi } from './api/auth'
+import { DarkModeContext } from './theme'
 
 const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage'))
 const ContainersPage = lazy(() => import('./pages/containers/ContainersPage'))
@@ -60,32 +61,34 @@ export default function App() {
   }, [isDark])
 
   return (
-    <ConfigProvider locale={zhCN} theme={{ algorithm }}>
-      <AntApp>
-        <AuthGate>
-          <Suspense fallback={<div style={{ padding: 64, textAlign: 'center' }}><Spin /></div>}>
-            <Routes>
-        <Route element={<AppLayout mode={mode} setMode={setMode} />}>
-          <Route index element={<DashboardPage />} />
-          <Route path="containers" element={<ContainersPage />} />
-          <Route path="containers/:id" element={<ContainerDetailPage />} />
-          <Route path="stacks" element={<StacksPage />} />
-          <Route path="stacks/:name" element={<StackDetailPage />} />
-          <Route path="images" element={<ImagesPage />} />
-          <Route path="networks" element={<NetworksPage />} />
-          <Route path="volumes" element={<VolumesPage />} />
-          <Route path="events" element={<EventsPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route
-            path="*"
-            element={<Result status="404" title="页面不存在" subTitle="请从左侧菜单选择功能" />}
-          />
-        </Route>
-            </Routes>
-          </Suspense>
-        </AuthGate>
-      </AntApp>
-    </ConfigProvider>
+    <DarkModeContext.Provider value={isDark}>
+      <ConfigProvider locale={zhCN} theme={{ algorithm }}>
+        <AntApp>
+          <AuthGate>
+            <Suspense fallback={<div style={{ padding: 64, textAlign: 'center' }}><Spin /></div>}>
+              <Routes>
+                <Route element={<AppLayout mode={mode} setMode={setMode} />}>
+                  <Route index element={<DashboardPage />} />
+                  <Route path="containers" element={<ContainersPage />} />
+                  <Route path="containers/:id" element={<ContainerDetailPage />} />
+                  <Route path="stacks" element={<StacksPage />} />
+                  <Route path="stacks/:name" element={<StackDetailPage />} />
+                  <Route path="images" element={<ImagesPage />} />
+                  <Route path="networks" element={<NetworksPage />} />
+                  <Route path="volumes" element={<VolumesPage />} />
+                  <Route path="events" element={<EventsPage />} />
+                  <Route path="settings" element={<SettingsPage />} />
+                  <Route
+                    path="*"
+                    element={<Result status="404" title="页面不存在" subTitle="请从左侧菜单选择功能" />}
+                  />
+                </Route>
+              </Routes>
+            </Suspense>
+          </AuthGate>
+        </AntApp>
+      </ConfigProvider>
+    </DarkModeContext.Provider>
   )
 }
 
