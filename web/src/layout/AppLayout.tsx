@@ -99,7 +99,7 @@ export default function AppLayout({
               color: token.colorTextTertiary,
             }}
           >
-            v0.2.3
+            v0.2.4
           </span>
         </div>
         <Menu
