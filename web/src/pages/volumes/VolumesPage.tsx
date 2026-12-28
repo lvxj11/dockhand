@@ -93,7 +93,7 @@ export default function VolumesPage() {
           <Button type="link" style={{ padding: 0 }} onClick={() => setDetailName(name)}>
             {name}
           </Button>
-          {row.inUse && <Tag color="processing">使用中</Tag>}
+          {!row.inUse && <Tag>未使用</Tag>}
         </Space>
       ),
     },
