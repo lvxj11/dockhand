@@ -13,6 +13,7 @@ import {
   Popconfirm,
   Space,
   Table,
+  Tag,
   Typography,
 } from 'antd'
 import type { TableProps } from 'antd'
@@ -87,10 +88,13 @@ export default function VolumesPage() {
       title: '名称',
       dataIndex: 'Name',
       key: 'Name',
-      render: (name: string) => (
-        <Button type="link" style={{ padding: 0 }} onClick={() => setDetailName(name)}>
-          {name}
-        </Button>
+      render: (name: string, row) => (
+        <Space size={6}>
+          <Button type="link" style={{ padding: 0 }} onClick={() => setDetailName(name)}>
+            {name}
+          </Button>
+          {row.inUse && <Tag color="processing">使用中</Tag>}
+        </Space>
       ),
     },
     { title: '驱动', dataIndex: 'Driver', key: 'Driver', width: 100 },

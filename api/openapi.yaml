@@ -1371,7 +1371,7 @@ components:
     # ---- Volumes ----
     VolumeSummary:
       type: object
-      required: [Name, Driver, Scope, Mountpoint, Labels]
+      required: [Name, Driver, Scope, Mountpoint, Labels, inUse]
       properties:
         Name:
           type: string
@@ -1385,6 +1385,9 @@ components:
           type: string
         CreatedAt:
           type: string
+        inUse:
+          type: boolean
+          description: 是否被任意容器（含已停止）挂载使用
     VolumeDetail:
       type: object
       required: [name, driver, mountpoint, scope, labels, options]

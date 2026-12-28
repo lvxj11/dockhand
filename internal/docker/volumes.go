@@ -1,9 +1,11 @@
 package docker
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -16,6 +18,7 @@ type VolumeSummary struct {
 	Mountpoint string `json:"Mountpoint"`
 	Labels     string `json:"Labels"`
 	CreatedAt  string `json:"CreatedAt,omitempty"`
+	InUse      bool   `json:"inUse"`
 }
 
 type VolumeDetail struct {
@@ -38,7 +41,62 @@ func (c *Client) Volumes(ctx context.Context) ([]VolumeSummary, error) {
 	if err != nil {
 		return nil, err
 	}
-	return decodeLines[VolumeSummary](out)
+	vols, err := decodeLines[VolumeSummary](out)
+	if err != nil {
+		return nil, err
+	}
+	used, err := c.usedVolumes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range vols {
+		vols[i].InUse = used[vols[i].Name]
+	}
+	return vols, nil
+}
+
+// usedVolumes returns the names of volumes referenced by any container
+// (running or stopped), matching how docker refuses to remove them.
+func (c *Client) usedVolumes(ctx context.Context) (map[string]bool, error) {
+	used := map[string]bool{}
+	out, err := c.runTimeout(ctx, 10*time.Second, "ps", "-aq", "--no-trunc")
+	if err != nil {
+		return nil, err
+	}
+	ids := strings.Fields(out)
+	if len(ids) == 0 {
+		return used, nil
+	}
+	args := append([]string{"inspect", "--format", "{{json .Mounts}}"}, ids...)
+	mountOut, err := c.runTimeout(ctx, 15*time.Second, args...)
+	if err != nil {
+		return nil, err
+	}
+	type mount struct {
+		Type string `json:"Type"`
+		Name string `json:"Name"`
+	}
+	sc := bufio.NewScanner(strings.NewReader(mountOut))
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var mounts []mount
+		if err := json.Unmarshal([]byte(line), &mounts); err != nil {
+			return nil, fmt.Errorf("decode container mounts: %w", err)
+		}
+		for _, m := range mounts {
+			if m.Type == "volume" && m.Name != "" {
+				used[m.Name] = true
+			}
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	return used, nil
 }
 
 type rawVolumeInspect struct {

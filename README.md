@@ -11,7 +11,7 @@
 | 堆栈 | 自动发现宿主机上的 compose 项目（不限目录），支持新建、编辑 compose 文件、up/down/start/stop/restart/pause/unpause/pull、服务状态、日志，列表页支持多选批量操作 |
 | 镜像 | 列表、拉取、删除、清理、详情（历史/打标签），标记正在使用中的镜像 |
 | 网络 | 列表、创建（驱动/子网/IPv6/IPv6 子网/内部网络/macvlan·ipvlan 绑定网卡）、删除、清理、详情、容器接入/断开 |
-| 存储卷 | 列表、创建/删除/清理、详情 |
+| 存储卷 | 列表、创建/删除/清理、详情，标记使用中的存储卷 |
 | 事件 | Docker 实时事件流 |
 | 设置 | 面板与 Docker 连接信息 |
 
@@ -49,3 +49,4 @@ stacks_dir = "stacks"
 
 - [开发说明](docs/development.md)
 - [发布流程](docs/release.md)
+- [fnOS 离线包](docs/fnos.md)

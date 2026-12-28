@@ -896,6 +896,8 @@ export interface components {
             Mountpoint: string;
             Labels: string;
             CreatedAt?: string;
+            /** @description 是否被任意容器（含已停止）挂载使用 */
+            inUse: boolean;
         };
         VolumeDetail: {
             name: string;

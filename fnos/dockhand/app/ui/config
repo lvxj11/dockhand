@@ -1,0 +1,16 @@
+{
+  ".url": {
+    "dockhand.main": {
+      "title": "Dockhand",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "http",
+      "port": "28467",
+      "url": "/",
+      "allUsers": false,
+      "control": {
+        "accessPerm": "readonly"
+      }
+    }
+  }
+}
