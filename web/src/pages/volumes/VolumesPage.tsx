@@ -12,6 +12,7 @@ import {
   Input,
   Modal,
   Popconfirm,
+  Select,
   Space,
   Table,
   Tag,
@@ -26,6 +27,71 @@ import {
 } from '../../api/volumes'
 import { PageTitle } from '../../layout/AppLayout'
 
+type VolumePreset = 'local' | 'bind' | 'nfs' | 'cifs' | 'tmpfs' | 'block'
+
+type VolumeFormValues = {
+  name: string
+  preset: VolumePreset
+  bindDevice?: string
+  nfsAddr?: string
+  nfsPath?: string
+  nfsVersion?: string
+  cifsAddr?: string
+  cifsPath?: string
+  cifsUser?: string
+  cifsPass?: string
+  cifsVersion?: string
+  tmpfsSize?: string
+  fsType?: string
+  blockDevice?: string
+}
+
+function buildCreateVolumeRequest(v: VolumeFormValues): CreateVolumeRequest {
+  const options: Record<string, string> = {}
+  switch (v.preset) {
+    case 'bind':
+      options.type = 'none'
+      options.o = 'bind'
+      options.device = (v.bindDevice ?? '').trim()
+      break
+    case 'nfs': {
+      const addr = (v.nfsAddr ?? '').trim()
+      const rawPath = (v.nfsPath ?? '').trim()
+      const path = rawPath.startsWith(':')
+        ? rawPath
+        : ':' + (rawPath.startsWith('/') ? rawPath : '/' + rawPath)
+      let o = `addr=${addr},rw`
+      if (v.nfsVersion) o += `,nfsvers=${v.nfsVersion}`
+      options.type = 'nfs'
+      options.o = o
+      options.device = path
+      break
+    }
+    case 'cifs': {
+      const addr = (v.cifsAddr ?? '').trim()
+      const rawPath = (v.cifsPath ?? '').trim()
+      const path = rawPath.startsWith('//') ? rawPath : '//' + rawPath.replace(/^\/+/, '')
+      const parts = [`addr=${addr}`, `username=${(v.cifsUser ?? '').trim()}`]
+      if ((v.cifsPass ?? '') !== '') parts.push(`password=${v.cifsPass}`)
+      if (v.cifsVersion) parts.push(`vers=${v.cifsVersion}`)
+      options.type = 'cifs'
+      options.o = parts.join(',')
+      options.device = path
+      break
+    }
+    case 'tmpfs':
+      options.type = 'tmpfs'
+      options.device = 'tmpfs'
+      if ((v.tmpfsSize ?? '').trim()) options.o = `size=${(v.tmpfsSize ?? '').trim()}`
+      break
+    case 'block':
+      options.type = v.fsType ?? 'ext4'
+      options.device = (v.blockDevice ?? '').trim()
+      break
+  }
+  return { name: v.name.trim(), driver: 'local', options }
+}
+
 export default function VolumesPage() {
   const { message, modal } = App.useApp()
   const qc = useQueryClient()
@@ -34,7 +100,8 @@ export default function VolumesPage() {
   const [pruneAll, setPruneAll] = useState(false)
   const [detailName, setDetailName] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const [form] = Form.useForm<CreateVolumeRequest>()
+  const [form] = Form.useForm<VolumeFormValues>()
+  const preset = (Form.useWatch('preset', form) ?? 'local') as VolumePreset
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['volumes'] })
@@ -194,9 +261,10 @@ export default function VolumesPage() {
         <Form
           form={form}
           layout="vertical"
+          initialValues={{ preset: 'local', tmpfsSize: '100m', fsType: 'ext4' }}
           onFinish={(v) => {
             setError('')
-            createMutation.mutate({ name: v.name.trim(), driver: v.driver?.trim() ?? '' })
+            createMutation.mutate(buildCreateVolumeRequest(v))
           }}
         >
           <Form.Item
@@ -209,9 +277,163 @@ export default function VolumesPage() {
           >
             <Input placeholder="例如 mydata" />
           </Form.Item>
-          <Form.Item label="驱动（可选）" name="driver">
-            <Input placeholder="默认 local" />
+          <Form.Item label="挂载类型" name="preset" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { value: 'local', label: '本地默认（local）' },
+                { value: 'bind', label: '绑定宿主机目录' },
+                { value: 'nfs', label: 'NFS 共享' },
+                { value: 'cifs', label: 'CIFS / SMB 共享' },
+                { value: 'tmpfs', label: 'tmpfs（内存卷）' },
+                { value: 'block', label: '已有块设备 / 文件系统' },
+              ]}
+            />
           </Form.Item>
+
+          {preset === 'bind' && (
+            <>
+              <Form.Item
+                label="宿主机目录"
+                name="bindDevice"
+                rules={[{ required: true, message: '请输入宿主机目录绝对路径' }]}
+              >
+                <Input placeholder="/mnt/data" />
+              </Form.Item>
+              <Typography.Text type="secondary">
+                使用 local 驱动以 bind 方式挂载已有目录，目录需提前创建。
+              </Typography.Text>
+            </>
+          )}
+
+          {preset === 'nfs' && (
+            <>
+              <Form.Item
+                label="NFS 服务器地址"
+                name="nfsAddr"
+                rules={[{ required: true, message: '请输入 NFS 服务器地址' }]}
+              >
+                <Input placeholder="192.168.1.10" />
+              </Form.Item>
+              <Form.Item
+                label="远程路径"
+                name="nfsPath"
+                rules={[{ required: true, message: '请输入 NFS 远程路径' }]}
+              >
+                <Input placeholder="/volume1/docker" />
+              </Form.Item>
+              <Form.Item label="NFS 版本" name="nfsVersion">
+                <Select
+                  allowClear
+                  placeholder="默认"
+                  options={[
+                    { value: '3', label: 'NFSv3' },
+                    { value: '4', label: 'NFSv4' },
+                    { value: '4.1', label: 'NFSv4.1' },
+                  ]}
+                />
+              </Form.Item>
+              <Typography.Text type="secondary">
+                将使用：type=nfs，o=addr=...,rw[,nfsvers=...]，device=:/路径
+              </Typography.Text>
+            </>
+          )}
+
+          {preset === 'cifs' && (
+            <>
+              <Form.Item
+                label="服务器地址"
+                name="cifsAddr"
+                rules={[{ required: true, message: '请输入服务器地址' }]}
+              >
+                <Input placeholder="192.168.1.10" />
+              </Form.Item>
+              <Form.Item
+                label="共享路径"
+                name="cifsPath"
+                rules={[{ required: true, message: '请输入共享路径' }]}
+              >
+                <Input placeholder="//server/share 或 server/share" />
+              </Form.Item>
+              <Form.Item
+                label="用户名"
+                name="cifsUser"
+                rules={[{ required: true, message: '请输入用户名' }]}
+              >
+                <Input autoComplete="off" />
+              </Form.Item>
+              <Form.Item label="密码" name="cifsPass">
+                <Input.Password autoComplete="new-password" />
+              </Form.Item>
+              <Form.Item label="SMB 版本" name="cifsVersion">
+                <Select
+                  allowClear
+                  placeholder="默认"
+                  options={[
+                    { value: '2.0', label: 'SMB 2.0' },
+                    { value: '2.1', label: 'SMB 2.1' },
+                    { value: '3.0', label: 'SMB 3.0' },
+                    { value: '3.1.1', label: 'SMB 3.1.1' },
+                  ]}
+                />
+              </Form.Item>
+              <Alert
+                type="warning"
+                showIcon
+                title="CIFS 密码会保存在 Docker 卷的 Options 中，可在卷详情查看"
+                style={{ marginBottom: 8 }}
+              />
+            </>
+          )}
+
+          {preset === 'tmpfs' && (
+            <>
+              <Form.Item
+                label="大小"
+                name="tmpfsSize"
+                rules={[{ required: true, message: '请输入大小' }]}
+              >
+                <Input placeholder="100m" />
+              </Form.Item>
+              <Typography.Text type="secondary">
+                tmpfs 为内存卷，容器停止或宿主机重启后数据不保留。
+              </Typography.Text>
+            </>
+          )}
+
+          {preset === 'block' && (
+            <>
+              <Form.Item
+                label="文件系统类型"
+                name="fsType"
+                rules={[{ required: true, message: '请选择文件系统类型' }]}
+              >
+                <Select
+                  options={[
+                    { value: 'ext4', label: 'ext4' },
+                    { value: 'xfs', label: 'xfs' },
+                    { value: 'btrfs', label: 'btrfs' },
+                    { value: 'zfs', label: 'zfs' },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item
+                label="设备路径 / 数据集"
+                name="blockDevice"
+                rules={[{ required: true, message: '请输入设备路径或数据集' }]}
+              >
+                <Input placeholder="/dev/sdb1 或 pool/dataset" />
+              </Form.Item>
+              <Typography.Text type="secondary">
+                挂载宿主机已有的块设备、LVM 逻辑卷或 ZFS 数据集；Docker 不会自动创建它们。
+              </Typography.Text>
+            </>
+          )}
+
+          {preset === 'local' && (
+            <Typography.Text type="secondary">
+              使用内置 local 驱动，数据保存在 Docker 数据目录下的 volumes 中。
+            </Typography.Text>
+          )}
         </Form>
       </Modal>
 

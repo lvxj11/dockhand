@@ -1667,3 +1667,8 @@ components:
           type: string
         driver:
           type: string
+        options:
+          type: object
+          additionalProperties:
+            type: string
+          description: 传给 docker volume create 的 --opt key=value 选项（如 type、o、device）

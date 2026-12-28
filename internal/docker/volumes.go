@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -32,8 +33,9 @@ type VolumeDetail struct {
 }
 
 type CreateVolumeRequest struct {
-	Name   string `json:"name"`
-	Driver string `json:"driver"`
+	Name    string            `json:"name"`
+	Driver  string            `json:"driver"`
+	Options map[string]string `json:"options"`
 }
 
 func (c *Client) Volumes(ctx context.Context) ([]VolumeSummary, error) {
@@ -153,6 +155,23 @@ func (c *Client) CreateVolume(ctx context.Context, req CreateVolumeRequest) (*Vo
 			return nil, invalidf("驱动名不合法")
 		}
 		args = append(args, "--driver", req.Driver)
+	}
+	if len(req.Options) > 0 {
+		keys := make([]string, 0, len(req.Options))
+		for k := range req.Options {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if k == "" || strings.ContainsAny(k, "=\x00\n\r") {
+				return nil, invalidf("存储卷选项名不合法: %q", k)
+			}
+			v := req.Options[k]
+			if strings.ContainsAny(v, "\x00\n\r") {
+				return nil, invalidf("存储卷选项 %s 的值不合法", k)
+			}
+			args = append(args, "--opt", k+"="+v)
+		}
 	}
 	args = append(args, req.Name)
 	if _, err := c.Run(ctx, args...); err != nil {

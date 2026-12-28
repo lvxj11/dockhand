@@ -1124,6 +1124,10 @@ export interface components {
         CreateVolumeRequest: {
             name: string;
             driver?: string;
+            /** @description 传给 docker volume create 的 --opt key=value 选项（如 type、o、device） */
+            options?: {
+                [key: string]: string;
+            };
         };
     };
     responses: never;

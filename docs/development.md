@@ -40,6 +40,7 @@ make dev-web   # Vite 开发服务器，代理 /api 到 :8080
 ## 约定
 
 - 所有 docker 操作通过 argv 数组执行，不经过 shell；参数做格式校验，拒绝 `-` 开头的标识
+- 存储卷创建通过 `--opt key=value` 传入选项（`options` map，按键排序）；前端提供 local/bind/NFS/CIFS/tmpfs/块设备预设，NFS/SMB 版本和文件系统类型用下拉选择
 - SSE 三类用途：持续流（容器日志/统计、堆栈日志、全局事件）、长任务进度（镜像 pull / pull-all / prune、存储卷 prune、compose 动作）
 - 修改 antd 代码前可用 `antd info <组件>` 查询 API，改完跑 `antd lint ./src`
 - 数据不落库：Docker 状态实时查询，面板配置来自 `config.toml` / 命令行参数
