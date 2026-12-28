@@ -3,6 +3,7 @@
 # dockhand 原生应用生命周期脚本
 PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 export PATH
+umask 022
 
 LOG_FILE="${TRIM_PKGVAR}/app.log"
 PID_FILE="${TRIM_PKGVAR}/dockhand.pid"
@@ -22,6 +23,26 @@ fail() {
   echo "$1" > "$TRIM_TEMP_LOGFILE"
   log_msg "ERROR: $1"
   return 1
+}
+
+prepare_runtime_files() {
+  # Older versions ran as root; remove root-owned runtime files that the
+  # package user cannot write. The directories themselves belong to the app.
+  if [ -e "$LOG_FILE" ] && [ ! -w "$LOG_FILE" ]; then
+    rm -f "$LOG_FILE" 2>/dev/null || true
+  fi
+  if [ -e "$PID_FILE" ] && [ ! -w "$PID_FILE" ]; then
+    rm -f "$PID_FILE" 2>/dev/null || true
+  fi
+  if ! ( : >> "$LOG_FILE" ) 2>/dev/null; then
+    fail "无法写入日志文件：${LOG_FILE}，请检查应用数据目录权限。"
+    return 1
+  fi
+  if ! ( : >> "$PID_FILE" ) 2>/dev/null; then
+    fail "无法写入 PID 文件：${PID_FILE}，请检查应用数据目录权限。"
+    return 1
+  fi
+  return 0
 }
 
 status_app() {
@@ -45,6 +66,8 @@ pick_binary() {
 }
 
 start_app() {
+  prepare_runtime_files || return 1
+
   if status_app; then
     return 0
   fi
@@ -64,8 +87,24 @@ start_app() {
     fail "无法创建堆栈目录：$STACKS_DIR"
     return 1
   }
-  rm -f "$SOCKET_PATH"
-  log_msg "Starting dockhand on gateway socket ${SOCKET_PATH} (stacks: ${STACKS_DIR})"
+  if [ ! -w "$STACKS_DIR" ]; then
+    fail "堆栈目录不可写：$STACKS_DIR，请检查共享目录权限。"
+    return 1
+  fi
+  rm -f "$SOCKET_PATH" 2>/dev/null || true
+  if [ -e "$SOCKET_PATH" ]; then
+    fail "无法清理旧的网关 Socket：$SOCKET_PATH，请检查安装目录权限。"
+    return 1
+  fi
+  local run_user run_groups
+  run_user="$(id -un 2>/dev/null || echo "uid=$(id -u)")"
+  run_groups="$(id -Gn 2>/dev/null || echo unknown)"
+  log_msg "Starting dockhand as ${run_user} (groups: ${run_groups}); socket: ${SOCKET_PATH}; stacks: ${STACKS_DIR}"
+  if command -v timeout >/dev/null 2>&1; then
+    if ! timeout 5 docker info >/dev/null 2>&1; then
+      log_msg "WARNING: docker daemon is not reachable as ${run_user}; check the docker group and /var/run/docker.sock permissions"
+    fi
+  fi
   "$bin" -gateway -listen "unix:${SOCKET_PATH}" -stacks-dir "$STACKS_DIR" >> "$LOG_FILE" 2>&1 < /dev/null &
   local pid=$!
   echo "$pid" > "$PID_FILE"

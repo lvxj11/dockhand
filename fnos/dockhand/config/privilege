@@ -1,7 +1,10 @@
 {
   "defaults": {
-    "run-as": "root"
+    "run-as": "package"
   },
   "username": "dockhand",
-  "groupname": "dockhand"
+  "groupname": "dockhand",
+  "join-groups": [
+    "docker"
+  ]
 }
