@@ -623,7 +623,13 @@ paths:
     post:
       tags: [Volumes]
       operationId: pruneVolumes
-      summary: 清理未使用存储卷（docker volume prune）
+      summary: 清理未使用存储卷（docker volume prune；all=true 时含命名卷）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VolumePruneRequest"
       responses:
         "200":
           description: OK
@@ -1388,6 +1394,12 @@ components:
         inUse:
           type: boolean
           description: 是否被任意容器（含已停止）挂载使用
+    VolumePruneRequest:
+      type: object
+      properties:
+        all:
+          type: boolean
+          description: 同时清理未使用的命名卷（-a）；默认 false 仅清理匿名卷
     VolumeDetail:
       type: object
       required: [name, driver, mountpoint, scope, labels, options]

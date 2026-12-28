@@ -168,6 +168,10 @@ func (c *Client) RemoveVolume(ctx context.Context, name string) (string, error) 
 	return c.Run(ctx, "volume", "rm", name)
 }
 
-func (c *Client) PruneVolumes(ctx context.Context) (string, error) {
-	return c.Run(ctx, "volume", "prune", "-f")
+func (c *Client) PruneVolumes(ctx context.Context, all bool) (string, error) {
+	args := []string{"volume", "prune", "-f"}
+	if all {
+		args = append(args, "-a")
+	}
+	return c.Run(ctx, args...)
 }

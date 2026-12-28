@@ -5,6 +5,7 @@ import {
   App,
   Button,
   Card,
+  Checkbox,
   Descriptions,
   Drawer,
   Form,
@@ -29,6 +30,8 @@ export default function VolumesPage() {
   const { message, modal } = App.useApp()
   const qc = useQueryClient()
   const [createOpen, setCreateOpen] = useState(false)
+  const [pruneOpen, setPruneOpen] = useState(false)
+  const [pruneAll, setPruneAll] = useState(false)
   const [detailName, setDetailName] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [form] = Form.useForm<CreateVolumeRequest>()
@@ -70,11 +73,11 @@ export default function VolumesPage() {
     onError: (err) => message.error((err as Error).message),
   })
 
-  const prune = async () => {
+  const prune = async (all: boolean) => {
     try {
-      const res = await volumesApi.prune()
+      const res = await volumesApi.prune(all)
       modal.info({
-        title: '清理未使用存储卷',
+        title: all ? '清理未使用存储卷（含命名卷）' : '清理未使用存储卷',
         content: <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{res.output || '无输出'}</pre>,
       })
       invalidate()
@@ -82,6 +85,8 @@ export default function VolumesPage() {
       message.error((err as Error).message)
     }
   }
+
+  const unusedNames = (volumes.data ?? []).filter((v) => !v.inUse).map((v) => v.Name)
 
   const columns: TableProps<VolumeSummary>['columns'] = [
     {
@@ -133,9 +138,14 @@ export default function VolumesPage() {
           <Button icon={<ReloadOutlined />} onClick={() => volumes.refetch()}>
             刷新
           </Button>
-          <Popconfirm title="清理未使用的存储卷？" onConfirm={prune}>
-            <Button>清理未使用</Button>
-          </Popconfirm>
+          <Button
+            onClick={() => {
+              setPruneAll(false)
+              setPruneOpen(true)
+            }}
+          >
+            清理未使用
+          </Button>
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -236,6 +246,58 @@ export default function VolumesPage() {
           </Descriptions>
         )}
       </Drawer>
+
+      <Modal
+        open={pruneOpen}
+        title="清理未使用存储卷"
+        okText="清理"
+        okButtonProps={{ danger: pruneAll }}
+        onOk={() => {
+          setPruneOpen(false)
+          void prune(pruneAll)
+        }}
+        onCancel={() => setPruneOpen(false)}
+        destroyOnHidden
+      >
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+          <Checkbox
+            checked={pruneAll}
+            onChange={(e) => setPruneAll(e.target.checked)}
+          >
+            同时清理未使用的命名卷（docker volume prune -a）
+          </Checkbox>
+          {pruneAll ? (
+            <>
+              <Alert
+                type="warning"
+                showIcon
+                title="将同时删除未使用的命名卷，删除后不可恢复"
+              />
+              {unusedNames.length > 0 && (
+                <div>
+                  <Typography.Text type="secondary">当前未使用的卷：</Typography.Text>
+                  <div style={{ maxHeight: 160, overflow: 'auto', marginTop: 4 }}>
+                    {unusedNames.slice(0, 20).map((n) => (
+                      <div key={n} style={{ fontFamily: 'monospace', fontSize: 12 }}>
+                        {n}
+                      </div>
+                    ))}
+                    {unusedNames.length > 20 && (
+                      <Typography.Text type="secondary">
+                        … 等共 {unusedNames.length} 个
+                      </Typography.Text>
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <Typography.Text type="secondary">
+              仅清理未使用的匿名卷，未使用的命名卷会保留。
+            </Typography.Text>
+          )}
+        </Space>
+      </Modal>
     </div>
   )
 }

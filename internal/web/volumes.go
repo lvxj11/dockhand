@@ -38,7 +38,14 @@ func (s *Server) handleCreateVolume(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePruneVolumes(w http.ResponseWriter, r *http.Request) {
-	out, err := s.docker.PruneVolumes(r.Context())
+	var req struct {
+		All bool `json:"all"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		handleErr(w, err)
+		return
+	}
+	out, err := s.docker.PruneVolumes(r.Context(), req.All)
 	if err != nil {
 		handleErr(w, err)
 		return

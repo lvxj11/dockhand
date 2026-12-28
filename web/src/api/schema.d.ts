@@ -551,7 +551,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 清理未使用存储卷（docker volume prune） */
+        /** 清理未使用存储卷（docker volume prune；all=true 时含命名卷） */
         post: operations["pruneVolumes"];
         delete?: never;
         options?: never;
@@ -898,6 +898,10 @@ export interface components {
             CreatedAt?: string;
             /** @description 是否被任意容器（含已停止）挂载使用 */
             inUse: boolean;
+        };
+        VolumePruneRequest: {
+            /** @description 同时清理未使用的命名卷（-a）；默认 false 仅清理匿名卷 */
+            all?: boolean;
         };
         VolumeDetail: {
             name: string;
@@ -1769,7 +1773,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VolumePruneRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

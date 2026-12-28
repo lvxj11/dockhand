@@ -13,5 +13,5 @@ export const volumesApi = {
     api.get<VolumeDetail>(`/api/volumes/${encodeURIComponent(name)}`),
   create: (req: CreateVolumeRequest) => api.post<VolumeDetail>('/api/volumes', req),
   remove: (name: string) => api.del<Ok>(`/api/volumes/${encodeURIComponent(name)}`),
-  prune: () => api.post<CommandOutput>('/api/volumes/prune'),
+  prune: (all: boolean) => api.post<CommandOutput>('/api/volumes/prune', { all }),
 }
