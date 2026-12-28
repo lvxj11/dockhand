@@ -1,5 +1,5 @@
 appname               = dockhand
-version               = 0.1.1
+version               = 0.1.2
 display_name          = Dockhand
 desc                  = Docker 管理面板：容器、堆栈、镜像、网络、存储卷与事件
 source                = thirdparty

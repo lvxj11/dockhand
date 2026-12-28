@@ -1,8 +1,8 @@
 # 发布流程
 
 ```bash
-git tag -a v0.1.1 -m "v0.1.1"
-git push origin v0.1.1
+git tag -a v0.1.2 -m "v0.1.2"
+git push origin v0.1.2
 ```
 
 推送 `v*` tag 后，GitHub Actions（`.github/workflows/release.yml`）会构建前端、交叉编译并创建对应 Release，上传以下文件：
