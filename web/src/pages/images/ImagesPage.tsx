@@ -14,11 +14,17 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd'
 import type { TableProps } from 'antd'
 import { CloudDownloadOutlined, ReloadOutlined } from '@ant-design/icons'
-import { imagesApi, type ImageHistoryEntry, type ImageSummary } from '../../api/images'
+import {
+  imagesApi,
+  type ImageHistoryEntry,
+  type ImageSummary,
+  type ImageUpdateCheck,
+} from '../../api/images'
 import { PageTitle } from '../../layout/AppLayout'
 import { useCommandStream } from '../../hooks/useCommandStream'
 import StreamProgressModal from '../../components/StreamProgressModal'
@@ -28,8 +34,11 @@ export default function ImagesPage() {
   const qc = useQueryClient()
   const [search, setSearch] = useState('')
   const [pullOpen, setPullOpen] = useState(false)
+  const [pullAllOpen, setPullAllOpen] = useState(false)
   const [pullRef, setPullRef] = useState('')
   const [detailId, setDetailId] = useState<string | null>(null)
+  const [updateChecks, setUpdateChecks] = useState<Record<string, ImageUpdateCheck>>({})
+  const [updatedRefs, setUpdatedRefs] = useState<Set<string>>(new Set())
   const [tagForm] = Form.useForm<{ repo: string; tag: string }>()
   const stream = useCommandStream()
 
@@ -89,14 +98,59 @@ export default function ImagesPage() {
     onError: (err) => message.error((err as Error).message),
   })
 
+  const checkMutation = useMutation({
+    mutationFn: imagesApi.checkUpdates,
+    onSuccess: (list) => {
+      const map: Record<string, ImageUpdateCheck> = {}
+      for (const item of list) map[item.ref] = item
+      setUpdateChecks(map)
+      setUpdatedRefs(new Set())
+      message.success('更新检查完成')
+    },
+    onError: (err) => message.error((err as Error).message),
+  })
+
   const startPull = () => {
     const ref = pullRef.trim()
     if (!ref) {
       message.warning('请输入镜像名')
       return
     }
+    setUpdateChecks((prev) => {
+      if (!(ref in prev)) return prev
+      const next = { ...prev }
+      delete next[ref]
+      return next
+    })
     setPullOpen(true)
     void stream.run('/api/images/pull', { ref })
+  }
+
+  const startPullAll = () => {
+    setPullAllOpen(true)
+    setUpdateChecks({})
+    setUpdatedRefs(new Set())
+    void stream.run('/api/images/pull-all', {}, {
+      onEvent: (event, data) => {
+        if (event !== 'updated') return
+        try {
+          const res = JSON.parse(data) as { updated?: string[]; failed?: string[] }
+          setUpdatedRefs(new Set(res.updated ?? []))
+          invalidate()
+        } catch {
+          // ignore malformed event
+        }
+      },
+    })
+  }
+
+  const confirmPullAll = () => {
+    modal.confirm({
+      title: '更新所有镜像？',
+      content:
+        '将依次拉取所有带标签的镜像。只会更新本地镜像标签，不会自动重启或重建容器；运行中的容器和堆栈需要重建后才会使用新镜像。',
+      onOk: startPullAll,
+    })
   }
 
   const data = (images.data ?? []).filter((img) => {
@@ -113,14 +167,26 @@ export default function ImagesPage() {
     {
       title: '仓库 / 标签',
       key: 'repo',
-      ellipsis: true,
-      render: (_, row) => (
-        <Space size={6}>
-          <span>{row.Repository}</span>
-          <Tag>{row.Tag}</Tag>
-          {Number(row.Containers) <= 0 && <Tag>未使用</Tag>}
-        </Space>
-      ),
+      render: (_, row) => {
+        const ref = `${row.Repository}:${row.Tag}`
+        const check = updateChecks[ref]
+        return (
+          <Space size={6} wrap>
+            <span>{row.Repository}</span>
+            <Tag>{row.Tag}</Tag>
+            {Number(row.Containers) <= 0 && <Tag>未使用</Tag>}
+            {updatedRefs.has(ref) && <Tag color="processing">本次已更新</Tag>}
+            {check?.status === 'update' && <Tag color="warning">有更新</Tag>}
+            {check?.status === 'latest' && <Tag color="success">已是最新</Tag>}
+            {check?.status === 'local' && <Tag>本地镜像</Tag>}
+            {check?.status === 'unknown' && (
+              <Tooltip title={check.error || '无法获取仓库信息'}>
+                <Tag>未知</Tag>
+              </Tooltip>
+            )}
+          </Space>
+        )
+      },
     },
     {
       title: 'ID',
@@ -172,9 +238,22 @@ export default function ImagesPage() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <PageTitle>镜像</PageTitle>
-        <Space>
+        <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => images.refetch()}>
             刷新
+          </Button>
+          <Button
+            loading={checkMutation.isPending}
+            disabled={stream.status === 'running'}
+            onClick={() => checkMutation.mutate()}
+          >
+            检查更新
+          </Button>
+          <Button
+            disabled={stream.status === 'running'}
+            onClick={confirmPullAll}
+          >
+            更新所有镜像
           </Button>
           <Popconfirm title="清理悬空镜像？" onConfirm={() => prune(false)}>
             <Button>清理悬空</Button>
@@ -182,7 +261,12 @@ export default function ImagesPage() {
           <Popconfirm title="清理所有未被使用的镜像？" okButtonProps={{ danger: true }} onConfirm={() => prune(true)}>
             <Button>清理未使用</Button>
           </Popconfirm>
-          <Button type="primary" icon={<CloudDownloadOutlined />} onClick={() => setPullOpen(true)}>
+          <Button
+            type="primary"
+            icon={<CloudDownloadOutlined />}
+            disabled={stream.status === 'running'}
+            onClick={() => setPullOpen(true)}
+          >
             拉取镜像
           </Button>
         </Space>
@@ -248,6 +332,20 @@ export default function ImagesPage() {
         onClose={() => {
           setPullOpen(false)
           stream.reset()
+        }}
+        onDone={invalidate}
+      />
+
+      <StreamProgressModal
+        open={pullAllOpen && stream.status !== 'idle'}
+        title="更新所有镜像"
+        status={stream.status}
+        lines={stream.lines}
+        error={stream.error}
+        onClose={() => {
+          setPullAllOpen(false)
+          stream.reset()
+          invalidate()
         }}
         onDone={invalidate}
       />

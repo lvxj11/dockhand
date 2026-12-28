@@ -246,6 +246,33 @@ paths:
             text/event-stream:
               schema:
                 type: string
+  /api/images/pull-all:
+    post:
+      tags: [Images]
+      operationId: pullAllImages
+      summary: 更新所有镜像（依次 docker pull 所有带标签镜像，跳过本地构建镜像）
+      description: "SSE 事件：`progress` 输出进度，`updated` 返回 `{ updated: string[], failed: string[] }`（本次镜像 ID 发生变化的引用），最后以 `done` 或 `error` 结束。"
+      responses:
+        "200":
+          description: SSE stream（progress / updated / done / error）
+          content:
+            text/event-stream:
+              schema:
+                type: string
+  /api/images/check-updates:
+    post:
+      tags: [Images]
+      operationId: checkImageUpdates
+      summary: 检查镜像是否有更新（对比本地摘要与仓库当前平台清单摘要）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ImageUpdateCheck"
   /api/images/prune:
     post:
       tags: [Images]
@@ -1171,6 +1198,21 @@ components:
           type: array
           items:
             type: string
+    ImageUpdateCheck:
+      type: object
+      required: [ref, status]
+      properties:
+        ref:
+          type: string
+          description: 镜像引用（repo:tag）
+        status:
+          type: string
+          enum: [update, latest, local, unknown]
+          description: update=有更新，latest=已是最新，local=本地镜像（无仓库摘要），unknown=检查失败
+        remoteDigest:
+          type: string
+        error:
+          type: string
     ImageHistoryEntry:
       type: object
       required: [ID, CreatedSince, CreatedAt, CreatedBy, Size, Comment]

@@ -10,27 +10,35 @@ export function useCommandStream() {
   const [error, setError] = useState('')
   const abortRef = useRef<AbortController | null>(null)
 
-  const run = useCallback(async (path: string, body: unknown) => {
-    abortRef.current?.abort()
-    const ac = new AbortController()
-    abortRef.current = ac
-    setLines([])
-    setError('')
-    setStatus('running')
-    await postSSE(
-      path,
-      body,
-      {
-        onProgress: (line) => setLines((prev) => [...prev.slice(-999), line]),
-        onDone: () => setStatus('done'),
-        onError: (msg) => {
-          setError(msg)
-          setStatus('error')
+  const run = useCallback(
+    async (
+      path: string,
+      body: unknown,
+      handlers?: { onEvent?: (event: string, data: string) => void },
+    ) => {
+      abortRef.current?.abort()
+      const ac = new AbortController()
+      abortRef.current = ac
+      setLines([])
+      setError('')
+      setStatus('running')
+      await postSSE(
+        path,
+        body,
+        {
+          onProgress: (line) => setLines((prev) => [...prev.slice(-999), line]),
+          onDone: () => setStatus('done'),
+          onError: (msg) => {
+            setError(msg)
+            setStatus('error')
+          },
+          onEvent: handlers?.onEvent,
         },
-      },
-      ac.signal,
-    )
-  }, [])
+        ac.signal,
+      )
+    },
+    [],
+  )
 
   const reset = useCallback(() => {
     abortRef.current?.abort()

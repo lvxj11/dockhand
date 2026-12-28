@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -162,6 +163,71 @@ func (c *Client) TagImage(ctx context.Context, source, repo, tag string) error {
 	}
 	_, err := c.Run(ctx, "tag", source, repo+":"+tag)
 	return err
+}
+
+func (c *Client) ImageID(ctx context.Context, ref string) (string, error) {
+	if !validImageRef(ref) {
+		return "", invalidf("镜像标识不合法")
+	}
+	out, err := c.runTimeout(ctx, 5*time.Second, "image", "inspect", "--format", "{{.Id}}", ref)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
+func (c *Client) ImageRepoDigests(ctx context.Context, ref string) ([]string, error) {
+	if !validImageRef(ref) {
+		return nil, invalidf("镜像标识不合法")
+	}
+	out, err := c.runTimeout(ctx, 5*time.Second, "image", "inspect", "--format", "{{json .RepoDigests}}", ref)
+	if err != nil {
+		return nil, err
+	}
+	var digests []string
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &digests); err != nil {
+		return nil, fmt.Errorf("decode repo digests: %w", err)
+	}
+	return digests, nil
+}
+
+type ImageUpdateCheck struct {
+	Ref          string `json:"ref"`
+	Status       string `json:"status"` // update | latest | local | unknown
+	RemoteDigest string `json:"remoteDigest,omitempty"`
+	Error        string `json:"error,omitempty"`
+}
+
+func (c *Client) CheckImageUpdate(ctx context.Context, ref string) ImageUpdateCheck {
+	res := ImageUpdateCheck{Ref: ref}
+	localDigests, err := c.ImageRepoDigests(ctx, ref)
+	if err != nil {
+		res.Status = "unknown"
+		res.Error = err.Error()
+		return res
+	}
+	if len(localDigests) == 0 {
+		res.Status = "local"
+		return res
+	}
+	remote, err := c.RemoteImageDigest(ctx, ref)
+	if err != nil {
+		res.Status = "unknown"
+		res.Error = err.Error()
+		return res
+	}
+	res.RemoteDigest = remote
+	for _, d := range localDigests {
+		if i := strings.LastIndex(d, "@"); i >= 0 {
+			d = d[i+1:]
+		}
+		if d == remote {
+			res.Status = "latest"
+			return res
+		}
+	}
+	res.Status = "update"
+	return res
 }
 
 func (c *Client) PruneImages(ctx context.Context, all bool) (string, error) {

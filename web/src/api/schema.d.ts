@@ -226,6 +226,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/images/pull-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 更新所有镜像（依次 docker pull 所有带标签镜像，跳过本地构建镜像）
+         * @description SSE 事件：`progress` 输出进度，`updated` 返回 `{ updated: string[], failed: string[] }`（本次镜像 ID 发生变化的引用），最后以 `done` 或 `error` 结束。
+         */
+        post: operations["pullAllImages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/images/check-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 检查镜像是否有更新（对比本地摘要与仓库当前平台清单摘要） */
+        post: operations["checkImageUpdates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/images/prune": {
         parameters: {
             query?: never;
@@ -793,6 +830,17 @@ export interface components {
             };
             exposedPorts: string[];
         };
+        ImageUpdateCheck: {
+            /** @description 镜像引用（repo:tag） */
+            ref: string;
+            /**
+             * @description update=有更新，latest=已是最新，local=本地镜像（无仓库摘要），unknown=检查失败
+             * @enum {string}
+             */
+            status: "update" | "latest" | "local" | "unknown";
+            remoteDigest?: string;
+            error?: string;
+        };
         ImageHistoryEntry: {
             ID: string;
             CreatedSince: string;
@@ -1239,6 +1287,46 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": string;
+                };
+            };
+        };
+    };
+    pullAllImages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SSE stream（progress / updated / done / error） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+        };
+    };
+    checkImageUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageUpdateCheck"][];
                 };
             };
         };

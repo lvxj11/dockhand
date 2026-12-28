@@ -45,6 +45,7 @@ export interface SSEHandlers {
   onProgress?: (line: string) => void
   onDone?: () => void
   onError?: (message: string) => void
+  onEvent?: (event: string, data: string) => void
 }
 
 /** POST a JSON body and consume the text/event-stream response. */
@@ -108,6 +109,8 @@ export async function postSSE(
             // keep raw
           }
           handlers.onError?.(msg)
+        } else {
+          handlers.onEvent?.(event, data)
         }
       }
     }
