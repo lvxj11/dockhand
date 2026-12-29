@@ -917,6 +917,10 @@ export interface components {
             /** @enum {string} */
             restartPolicy?: "" | "no" | "on-failure" | "always" | "unless-stopped";
             network?: string;
+            dns?: string[];
+            networkAliases?: string[];
+            ipv4?: string;
+            ipv6?: string;
             command?: string[];
         };
         CreateContainerResponse: {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -45,14 +46,18 @@ type VolumeInput struct {
 }
 
 type CreateContainerRequest struct {
-	Image         string        `json:"image"`
-	Name          string        `json:"name"`
-	Ports         []PortInput   `json:"ports"`
-	Env           []string      `json:"env"`
-	Volumes       []VolumeInput `json:"volumes"`
-	RestartPolicy string        `json:"restartPolicy"`
-	Network       string        `json:"network"`
-	Command       []string      `json:"command"`
+	Image          string        `json:"image"`
+	Name           string        `json:"name"`
+	Ports          []PortInput   `json:"ports"`
+	Env            []string      `json:"env"`
+	Volumes        []VolumeInput `json:"volumes"`
+	RestartPolicy  string        `json:"restartPolicy"`
+	Network        string        `json:"network"`
+	DNS            []string      `json:"dns"`
+	NetworkAliases []string      `json:"networkAliases"`
+	IPv4           string        `json:"ipv4"`
+	IPv6           string        `json:"ipv6"`
+	Command        []string      `json:"command"`
 }
 
 var restartPolicies = map[string]bool{"": true, "no": true, "on-failure": true, "always": true, "unless-stopped": true}
@@ -75,6 +80,38 @@ func (c *Client) CreateContainer(ctx context.Context, req CreateContainerRequest
 	}
 	if req.Network != "" && !validRef(req.Network) {
 		return "", invalidf("网络名不合法")
+	}
+	for _, server := range req.DNS {
+		if net.ParseIP(server) == nil {
+			return "", invalidf("DNS 地址不合法: %q", server)
+		}
+	}
+	userNetwork := req.Network != "" && req.Network != "bridge" && req.Network != "host" && req.Network != "none"
+	if len(req.NetworkAliases) > 0 {
+		if !userNetwork {
+			return "", invalidf("网络别名仅支持自定义网络")
+		}
+		for _, alias := range req.NetworkAliases {
+			if !validRef(alias) {
+				return "", invalidf("网络别名不合法: %q", alias)
+			}
+		}
+	}
+	if req.IPv4 != "" {
+		if !userNetwork {
+			return "", invalidf("静态 IPv4 地址仅支持自定义网络")
+		}
+		if ip := net.ParseIP(req.IPv4); ip == nil || ip.To4() == nil {
+			return "", invalidf("静态 IPv4 地址不合法")
+		}
+	}
+	if req.IPv6 != "" {
+		if !userNetwork {
+			return "", invalidf("静态 IPv6 地址仅支持自定义网络")
+		}
+		if ip := net.ParseIP(req.IPv6); ip == nil || ip.To4() != nil {
+			return "", invalidf("静态 IPv6 地址不合法")
+		}
 	}
 	args := []string{"run", "-d"}
 	if req.Name != "" {
@@ -120,6 +157,18 @@ func (c *Client) CreateContainer(ctx context.Context, req CreateContainerRequest
 	}
 	if req.Network != "" {
 		args = append(args, "--network", req.Network)
+	}
+	for _, server := range req.DNS {
+		args = append(args, "--dns", server)
+	}
+	for _, alias := range req.NetworkAliases {
+		args = append(args, "--network-alias", alias)
+	}
+	if req.IPv4 != "" {
+		args = append(args, "--ip", req.IPv4)
+	}
+	if req.IPv6 != "" {
+		args = append(args, "--ip6", req.IPv6)
 	}
 	args = append(args, req.Image)
 	for _, arg := range req.Command {

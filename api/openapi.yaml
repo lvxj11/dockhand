@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: dockhand API
-  version: 0.2.5
+  version: 0.2.6
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -1221,6 +1221,18 @@ components:
           type: string
           enum: ["", "no", "on-failure", "always", "unless-stopped"]
         network:
+          type: string
+        dns:
+          type: array
+          items:
+            type: string
+        networkAliases:
+          type: array
+          items:
+            type: string
+        ipv4:
+          type: string
+        ipv6:
           type: string
         command:
           type: array
