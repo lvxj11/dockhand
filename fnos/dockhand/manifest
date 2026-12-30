@@ -1,8 +1,8 @@
 appname               = io.github.lvxj11.dockhand
-version               = 0.2.7
+version               = 0.2.8
 display_name          = Dockhand
-desc                  = Docker 管理面板：容器、堆栈、镜像、网络与存储卷
-changelog             = 优化总览刷新与静态资源加载（缓存、gzip 压缩），修复独立模式监听地址未生效的问题，移除事件页。
+desc                  = Docker 管理面板，直接管理本机 Docker，无需额外数据库或后台服务。<br>· 容器：列表搜索筛选与启停、重启、暂停、删除，新建支持网络选择、自定义 DNS、网络别名与静态 IPv4/IPv6，详情页可查看日志、资源统计与配置。<br>· 堆栈：自动发现宿主机上的 Compose 项目，支持新建、编辑、导入 YAML 或引用已有目录，一键启动、停止、重启、拉取与查看日志。<br>· 镜像：拉取、清理、检查更新与批量更新，查看镜像历史、打标签并标记未使用镜像。<br>· 网络与存储卷：管理 bridge、host、macvlan 等网络与容器接入；创建本地、bind、NFS、CIFS、tmpfs 等存储卷，并清理未使用卷。<br>通过飞牛统一网关以 NAS 管理员身份访问，仅管理员可用，无需单独端口；堆栈数据保存在共享目录 dockhand/stacks，可在应用设置中授权其他目录；需要宿主机已启用 Docker 及 docker compose 插件。
+changelog             = 完善应用介绍，补充功能与使用说明；功能与 v0.2.7 保持一致。
 source                = thirdparty
 platform              = all
 os_min_version        = 1.1.3100
