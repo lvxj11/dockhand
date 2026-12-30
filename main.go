@@ -35,7 +35,7 @@ func main() {
 		configPath   = flag.String("config", defaultConfig, "TOML config file path (ignored if missing)")
 		listen       = flag.String("listen", "", "address to listen on, or unix:/path for a Unix socket (overrides config, default 0.0.0.0:8080)")
 		stacksDir    = flag.String("stacks-dir", "", "directory holding compose stacks (overrides config, default stacks)")
-		gateway      = flag.Bool("gateway", false, "fnOS unified gateway mode: listen on unix socket, trust X-Trim-Isadmin, serve under /app/dockhand")
+		gateway      = flag.Bool("gateway", false, "fnOS unified gateway mode: listen on unix socket, trust X-Trim-Isadmin, serve under /app/io-github-lvxj11-dockhand")
 		hashPassword = flag.Bool("hash-password", false, "read a password from stdin and print its auth_password_hash")
 		allowedIPs   = flag.String("allowed-ips", "", "comma-separated IP/CIDR allowlist for standalone mode (overrides config, empty allows all)")
 	)
@@ -87,7 +87,7 @@ func main() {
 	}
 	basePath := ""
 	if *gateway {
-		basePath = "/app/dockhand"
+		basePath = "/app/io-github-lvxj11-dockhand"
 	}
 
 	static, err := fs.Sub(distFS, "web/dist")

@@ -35,7 +35,7 @@ read -rs -p "密码: " PW && printf '%s' "$PW" | ./dockhand-linux-amd64 -hash-pa
 | `-config` | `<程序目录>/config.toml` | 配置文件路径；显式指定但不存在时报错 |
 | `-listen` | 配置文件或 `0.0.0.0:8080` | 监听地址；仅本机访问用 `127.0.0.1:8080`；也支持 `unix:/path/app.sock` |
 | `-stacks-dir` | 配置文件或 `stacks` | 面板新建堆栈的存放目录（`<dir>/<name>/compose.yaml`）；已有堆栈不限于此目录 |
-| `-gateway` | 关闭 | 飞牛统一网关模式：监听 Unix Socket、挂在 `/app/dockhand` 下、跳过面板登录并只允许飞牛管理员访问 |
+| `-gateway` | 关闭 | 飞牛统一网关模式：监听 Unix Socket、挂在 `/app/io-github-lvxj11-dockhand` 下、跳过面板登录并只允许飞牛管理员访问 |
 | `-hash-password` | - | 从标准输入读取密码，输出可用于 `auth_password_hash` 的哈希后退出 |
 | `-allowed-ips` | 配置文件或空 | 允许访问的 IP/CIDR 逗号分隔列表，覆盖 `allowed_ips`；空表示允许所有 |
 

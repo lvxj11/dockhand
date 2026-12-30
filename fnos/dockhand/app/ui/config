@@ -1,13 +1,13 @@
 {
   ".url": {
-    "dockhand.main": {
+    "io.github.lvxj11.dockhand.main": {
       "title": "Dockhand",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
       "protocol": "",
-      "gatewayPrefix": "/app/dockhand",
+      "gatewayPrefix": "/app/io-github-lvxj11-dockhand",
       "gatewaySocket": "app.sock",
-      "url": "/app/dockhand",
+      "url": "/app/io-github-lvxj11-dockhand",
       "allUsers": false,
       "control": {
         "accessPerm": "readonly"

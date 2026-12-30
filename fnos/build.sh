@@ -16,20 +16,30 @@ STAGE="$(mktemp -d)"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$STAGE" "$OUT"' EXIT
 
-cp -a fnos/dockhand/. "$STAGE/"
-mkdir -p "$STAGE/wizard"
+# 包内含架构专用二进制，platform=all 不适用；按官方建议分别打包 x86 / arm。
+build_platform() {
+  local arch="$1" platform="$2"
+  local stage="$STAGE/$platform"
+  local out="$OUT/$platform"
 
-echo "==> build linux/amd64"
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-  go build -trimpath -ldflags="-s -w" -o "$STAGE/app/dockhand-linux-amd64" .
-echo "==> build linux/arm64"
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
-  go build -trimpath -ldflags="-s -w" -o "$STAGE/app/dockhand-linux-arm64" .
-chmod +x "$STAGE/app/"dockhand-linux-* "$STAGE/cmd/"*
+  echo "==> build $arch ($platform)"
+  mkdir -p "$stage" "$out"
+  cp -a fnos/dockhand/. "$stage/"
+  mkdir -p "$stage/wizard"
 
-echo "==> pack fpk"
-(cd "$OUT" && fnpack build --nosign --directory "$STAGE")
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+    go build -trimpath -ldflags="-s -w" -o "$stage/app/dockhand-linux-$arch" .
+  chmod +x "$stage/app/dockhand-linux-$arch" "$stage/cmd/"*
 
-mkdir -p run
-cp "$OUT/dockhand.fpk" run/dockhand.fpk
-echo "==> built run/dockhand.fpk"
+  sed -i -E "s/^(platform[[:space:]]*=[[:space:]]*).*/\1$platform/" "$stage/manifest"
+
+  echo "==> pack $platform fpk"
+  (cd "$out" && fnpack build --directory "$stage")
+
+  mkdir -p run
+  cp "$out"/*.fpk "run/dockhand-$platform.fpk"
+  echo "==> built run/dockhand-$platform.fpk"
+}
+
+build_platform amd64 x86
+build_platform arm64 arm

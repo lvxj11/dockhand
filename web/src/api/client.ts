@@ -21,7 +21,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Runtime base path injected by the Go server (e.g. /app/dockhand in fnOS gateway mode). */
+/** Runtime base path injected by the Go server (e.g. /app/io-github-lvxj11-dockhand in fnOS gateway mode). */
 export function basePath(): string {
   return document.querySelector('meta[name="dockhand-base"]')?.getAttribute('content') ?? ''
 }

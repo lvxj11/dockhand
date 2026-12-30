@@ -69,7 +69,7 @@ func (s *Server) Handler() http.Handler {
 	return h
 }
 
-// basePathMiddleware strips the gateway prefix (e.g. /app/dockhand) before
+// basePathMiddleware strips the gateway prefix (e.g. /app/io-github-lvxj11-dockhand) before
 // routing requests to the root-mounted API and SPA handlers.
 func (s *Server) basePathMiddleware(next http.Handler) http.Handler {
 	prefix := s.basePath
