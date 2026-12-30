@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { theme } from 'antd'
 import { Line } from '@ant-design/charts'
 import { useIsDark } from '../theme'
@@ -7,7 +8,7 @@ export interface TrendPoint {
   value: number
 }
 
-export default function TrendLine({ data, height }: { data: TrendPoint[]; height: number }) {
+function TrendLine({ data, height }: { data: TrendPoint[]; height: number }) {
   const { token } = theme.useToken()
   const isDark = useIsDark()
 
@@ -45,3 +46,5 @@ export default function TrendLine({ data, height }: { data: TrendPoint[]; height
     />
   )
 }
+
+export default memo(TrendLine)

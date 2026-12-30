@@ -25,6 +25,7 @@ import { fsApi } from '../../api/fs'
 import { stacksApi, type StackSummary } from '../../api/stacks'
 import StreamProgressModal from '../../components/StreamProgressModal'
 import PathPickerModal, { type PickerMode } from '../../components/PathPickerModal'
+import { useBatchedLines } from '../../hooks/useBatchedLines'
 import type { StreamStatus } from '../../hooks/useCommandStream'
 import { PageTitle } from '../../layout/AppLayout'
 
@@ -82,13 +83,13 @@ export default function StacksPage() {
   const [streamOpen, setStreamOpen] = useState(false)
   const [streamTitle, setStreamTitle] = useState('')
   const [streamStatus, setStreamStatus] = useState<StreamStatus>('idle')
-  const [streamLines, setStreamLines] = useState<string[]>([])
+  const streamLines = useBatchedLines<string>(2000)
   const [streamError, setStreamError] = useState('')
   const abortRef = useRef<AbortController | null>(null)
 
   const stacks = useQuery({
     queryKey: ['stacks'],
-    queryFn: stacksApi.list,
+    queryFn: ({ signal }) => stacksApi.list(signal),
     refetchInterval: 10_000,
   })
 
@@ -207,23 +208,22 @@ export default function StacksPage() {
         : `docker compose ${action} · ${names.length} 个堆栈`,
     )
     setStreamOpen(true)
-    setStreamLines([])
+    streamLines.clear()
     setStreamError('')
     setStreamStatus('running')
     void (async () => {
       let failed = false
       for (const n of names) {
         if (ac.signal.aborted) return
-        setStreamLines((prev) => [...prev.slice(-1999), `== ${n} ==`])
+        streamLines.append(`== ${n} ==`)
         await postSSE(
           stacksApi.actionPath(n, action),
           {},
           {
-            onProgress: (line) =>
-              setStreamLines((prev) => [...prev.slice(-1999), `[${n}] ${line}`]),
+            onProgress: (line) => streamLines.append(`[${n}] ${line}`),
             onError: (msg) => {
               failed = true
-              setStreamLines((prev) => [...prev.slice(-1999), `[${n}] 错误: ${msg}`])
+              streamLines.append(`[${n}] 错误: ${msg}`)
               setStreamError((prev) => (prev ? `${prev}；${n}: ${msg}` : `${n}: ${msg}`))
             },
           },
@@ -460,7 +460,7 @@ export default function StacksPage() {
         open={streamOpen}
         title={streamTitle}
         status={streamStatus}
-        lines={streamLines}
+        lines={streamLines.lines}
         error={streamError}
         onClose={() => {
           abortRef.current?.abort()

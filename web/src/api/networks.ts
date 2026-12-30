@@ -8,9 +8,10 @@ export type Ok = Schemas['Ok']
 export type CommandOutput = Schemas['CommandOutput']
 
 export const networksApi = {
-  list: () => api.get<NetworkSummary[]>('/api/networks'),
-  interfaces: () => api.get<string[]>('/api/networks/interfaces'),
-  inspect: (id: string) => api.get<NetworkDetail>(`/api/networks/${encodeURIComponent(id)}`),
+  list: (signal?: AbortSignal) => api.get<NetworkSummary[]>('/api/networks', signal),
+  interfaces: (signal?: AbortSignal) => api.get<string[]>('/api/networks/interfaces', signal),
+  inspect: (id: string, signal?: AbortSignal) =>
+    api.get<NetworkDetail>(`/api/networks/${encodeURIComponent(id)}`, signal),
   create: (req: CreateNetworkRequest) => api.post<{ id: string }>('/api/networks', req),
   remove: (id: string) => api.del<Ok>(`/api/networks/${encodeURIComponent(id)}`),
   connect: (id: string, container: string) =>

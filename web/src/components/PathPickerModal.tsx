@@ -32,7 +32,7 @@ export default function PathPickerModal({
 
   const list = useQuery({
     queryKey: ['fs-list', current],
-    queryFn: () => fsApi.list(current),
+    queryFn: ({ signal }) => fsApi.list(current, signal),
     enabled: open,
     retry: false,
   })

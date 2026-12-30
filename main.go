@@ -98,6 +98,7 @@ func main() {
 	dk := docker.New()
 	stackSvc := &stacks.Service{Docker: dk, Dir: cfg.StacksDir}
 	srv := &http.Server{
+		Addr:              listenAddr,
 		Handler:           nil,
 		ReadHeaderTimeout: 10 * time.Second,
 	}

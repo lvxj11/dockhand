@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
@@ -26,6 +26,7 @@ import {
 import StatusTag from '../../components/StatusTag'
 import LogViewer, { type LogEntry } from '../../components/LogViewer'
 import TrendLine from '../../components/TrendLine'
+import { useBatchedLines } from '../../hooks/useBatchedLines'
 import { useEventStream } from '../../hooks/useEventStream'
 import type { Schemas } from '../../api/client'
 
@@ -77,12 +78,14 @@ export default function ContainerDetailPage() {
   const { id = '' } = useParams()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [logLines, setLogLines] = useState<LogEntry[]>([])
+  const [activeTab, setActiveTab] = useState('overview')
+  const logs = useBatchedLines<LogEntry>(2000)
   const [logError, setLogError] = useState('')
   const [latest, setLatest] = useState<ContainerStats | null>(null)
   const [statsHistory, setStatsHistory] = useState<
     { time: string; cpu: number; mem: number }[]
   >([])
+  const lastStatsPush = useRef(0)
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['container', id] })
@@ -92,21 +95,35 @@ export default function ContainerDetailPage() {
 
   const detail = useQuery({
     queryKey: ['container', id],
-    queryFn: () => containersApi.inspect(id),
+    queryFn: ({ signal }) => containersApi.inspect(id, signal),
     refetchInterval: 8000,
   })
 
-  const logsConnected = useEventStream(containersApi.logsUrl(id, 200), {
+  useEffect(() => {
+    logs.clear()
+    setLogError('')
+  }, [activeTab, id, logs.clear])
+
+  useEffect(() => {
+    setLatest(null)
+    setStatsHistory([])
+    lastStatsPush.current = 0
+  }, [id])
+
+  const logsConnected = useEventStream(activeTab === 'logs' ? containersApi.logsUrl(id, 200) : null, {
     log: (d) => {
-      setLogLines((prev) => [...prev.slice(-1999), d as LogLine])
+      logs.append(d as LogLine)
     },
     error: (d) => setLogError((d as { error?: string }).error ?? String(d)),
   })
 
-  const statsConnected = useEventStream(containersApi.statsUrl(id), {
+  const statsConnected = useEventStream(activeTab === 'stats' ? containersApi.statsUrl(id) : null, {
     stats: (d) => {
       const st = d as ContainerStats
       setLatest(st)
+      const now = Date.now()
+      if (now - lastStatsPush.current < 2000) return
+      lastStatsPush.current = now
       const time = new Date().toLocaleTimeString('zh-CN', { hour12: false })
       setStatsHistory((prev) => [
         ...prev.slice(-59),
@@ -213,11 +230,11 @@ export default function ContainerDetailPage() {
         <Typography.Text type={logsConnected ? 'success' : 'secondary'}>
           {logsConnected ? '日志流已连接' : '日志流未连接'}
         </Typography.Text>
-        <Button size="small" onClick={() => setLogLines([])}>
+        <Button size="small" onClick={() => logs.clear()}>
           清空
         </Button>
       </Space>
-      <LogViewer lines={logLines} height={480} />
+      <LogViewer lines={logs.lines} height={480} />
     </Space>
   )
 
@@ -373,6 +390,8 @@ export default function ContainerDetailPage() {
 
       <Card size="small" style={{ marginTop: 16 }} loading={detail.isLoading}>
         <Tabs
+          activeKey={activeTab}
+          onChange={setActiveTab}
           items={[
             { key: 'overview', label: '概览', children: overviewTab },
             { key: 'logs', label: '日志', children: logsTab },

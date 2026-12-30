@@ -65,6 +65,15 @@ func (c *Client) Networks(ctx context.Context) ([]NetworkSummary, error) {
 	return decodeLines[NetworkSummary](out)
 }
 
+// NetworkCount returns the number of networks with minimal output.
+func (c *Client) NetworkCount(ctx context.Context) (int, error) {
+	out, err := c.runTimeout(ctx, 10*time.Second, "network", "ls", "-q")
+	if err != nil {
+		return 0, err
+	}
+	return len(strings.Fields(out)), nil
+}
+
 type rawNetworkInspect struct {
 	ID         string `json:"Id"`
 	Name       string `json:"Name"`

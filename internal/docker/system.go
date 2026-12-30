@@ -39,14 +39,17 @@ type DiskUsage struct {
 }
 
 type Overview struct {
-	Server     ServerInfo       `json:"server"`
-	Containers ContainerCounts  `json:"containers"`
-	Images     Count            `json:"images"`
-	Volumes    Count            `json:"volumes"`
-	Networks   Count            `json:"networks"`
-	Disk       []DiskUsage      `json:"disk"`
-	Stats      []ContainerStats `json:"stats"`
-	StatsError string           `json:"statsError,omitempty"`
+	Server        ServerInfo       `json:"server"`
+	Containers    ContainerCounts  `json:"containers"`
+	Images        Count            `json:"images"`
+	Volumes       Count            `json:"volumes"`
+	Networks      Count            `json:"networks"`
+	Disk          []DiskUsage      `json:"disk"`
+	Stats         []ContainerStats `json:"stats"`
+	StatsError    string           `json:"statsError,omitempty"`
+	DiskError     string           `json:"diskError,omitempty"`
+	VolumesError  string           `json:"volumesError,omitempty"`
+	NetworksError string           `json:"networksError,omitempty"`
 }
 
 type rawInfo struct {
@@ -112,8 +115,80 @@ func (c *Client) PruneSystem(ctx context.Context, all, volumes bool) (string, er
 	return c.runTimeout(ctx, 2*time.Minute, args...)
 }
 
+const (
+	overviewCacheTTL     = 2 * time.Second
+	overviewBuildTimeout = 20 * time.Second
+)
+
+// InvalidateOverviewCache drops the cached overview after a mutating request.
+// Builds already in flight won't repopulate the cache.
+func (c *Client) InvalidateOverviewCache() {
+	c.ovMu.Lock()
+	c.ovGen++
+	c.ovCache = nil
+	c.ovCachedAt = time.Time{}
+	c.ovErr = nil
+	c.ovMu.Unlock()
+}
+
 // Overview aggregates info, disk usage, stats and resource counts concurrently.
+// Results are cached briefly and concurrent callers share one in-flight fetch.
 func (c *Client) Overview(ctx context.Context) (*Overview, error) {
+	for {
+		c.ovMu.Lock()
+		if c.ovCache != nil && time.Since(c.ovCachedAt) < overviewCacheTTL {
+			ov := c.ovCache
+			c.ovMu.Unlock()
+			return ov, nil
+		}
+		ch := c.ovInflight
+		if ch == nil {
+			ch = make(chan struct{})
+			c.ovInflight = ch
+			gen := c.ovGen
+			c.ovMu.Unlock()
+			go c.runOverviewBuild(ch, gen, ctx)
+		} else {
+			c.ovMu.Unlock()
+		}
+		select {
+		case <-ch:
+			c.ovMu.Lock()
+			ov, err := c.ovCache, c.ovErr
+			fresh := ov != nil && time.Since(c.ovCachedAt) < overviewCacheTTL
+			c.ovMu.Unlock()
+			if fresh {
+				return ov, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			// Cache was invalidated while building; fetch again.
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+func (c *Client) runOverviewBuild(ch chan struct{}, gen uint64, ctx context.Context) {
+	// Build with a detached context so one caller disconnecting doesn't fail
+	// the shared build for other waiting callers.
+	buildCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), overviewBuildTimeout)
+	defer cancel()
+	ov, err := c.buildOverview(buildCtx)
+
+	c.ovMu.Lock()
+	if err == nil && c.ovGen == gen {
+		c.ovCache = ov
+		c.ovCachedAt = time.Now()
+	}
+	c.ovErr = err
+	c.ovInflight = nil
+	close(ch)
+	c.ovMu.Unlock()
+}
+
+func (c *Client) buildOverview(ctx context.Context) (*Overview, error) {
 	var (
 		wg       sync.WaitGroup
 		ov       = &Overview{}
@@ -121,8 +196,8 @@ func (c *Client) Overview(ctx context.Context) (*Overview, error) {
 		diskErr  error
 		statsErr error
 		imgCount int
-		volumes  []VolumeSummary
-		networks []NetworkSummary
+		volCount int
+		netCount int
 		volErr   error
 		netErr   error
 	)
@@ -141,21 +216,20 @@ func (c *Client) Overview(ctx context.Context) (*Overview, error) {
 	}()
 	go func() {
 		defer wg.Done()
-		volumes, volErr = c.Volumes(ctx)
+		volCount, volErr = c.VolumeCount(ctx)
 	}()
 	go func() {
 		defer wg.Done()
-		networks, netErr = c.Networks(ctx)
+		netCount, netErr = c.NetworkCount(ctx)
 	}()
 	wg.Wait()
 
 	if infoErr != nil {
 		return nil, infoErr
 	}
-	_ = volErr
-	_ = netErr
 	if diskErr != nil {
 		ov.Disk = []DiskUsage{}
+		ov.DiskError = diskErr.Error()
 	}
 	if ov.Stats == nil {
 		ov.Stats = []ContainerStats{}
@@ -163,8 +237,14 @@ func (c *Client) Overview(ctx context.Context) (*Overview, error) {
 	if statsErr != nil {
 		ov.StatsError = statsErr.Error()
 	}
+	if volErr != nil {
+		ov.VolumesError = volErr.Error()
+	}
+	if netErr != nil {
+		ov.NetworksError = netErr.Error()
+	}
 	ov.Images = Count{Total: imgCount}
-	ov.Volumes = Count{Total: len(volumes)}
-	ov.Networks = Count{Total: len(networks)}
+	ov.Volumes = Count{Total: volCount}
+	ov.Networks = Count{Total: netCount}
 	return ov, nil
 }

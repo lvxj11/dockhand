@@ -20,6 +20,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { stacksApi, type StackContainer } from '../../api/stacks'
 import LogViewer, { type LogEntry } from '../../components/LogViewer'
 import StreamProgressModal from '../../components/StreamProgressModal'
+import { useBatchedLines } from '../../hooks/useBatchedLines'
 import { useCommandStream } from '../../hooks/useCommandStream'
 import { useEventStream } from '../../hooks/useEventStream'
 
@@ -49,7 +50,8 @@ export default function StackDetailPage() {
   const navigate = useNavigate()
   const [content, setContent] = useState('')
   const [dirty, setDirty] = useState(false)
-  const [logLines, setLogLines] = useState<LogEntry[]>([])
+  const [activeTab, setActiveTab] = useState('ps')
+  const logs = useBatchedLines<LogEntry>(2000)
   const [logError, setLogError] = useState('')
   const [streamOpen, setStreamOpen] = useState(false)
   const [streamTitle, setStreamTitle] = useState('')
@@ -64,31 +66,42 @@ export default function StackDetailPage() {
 
   const file = useQuery({
     queryKey: ['stack-file', name],
-    queryFn: () => stacksApi.file(name),
+    queryFn: ({ signal }) => stacksApi.file(name, signal),
   })
 
   const ps = useQuery({
     queryKey: ['stack-ps', name],
-    queryFn: () => stacksApi.ps(name),
+    queryFn: ({ signal }) => stacksApi.ps(name, signal),
     refetchInterval: 5000,
   })
 
   const stacks = useQuery({
     queryKey: ['stacks'],
-    queryFn: stacksApi.list,
+    queryFn: ({ signal }) => stacksApi.list(signal),
     refetchInterval: 10_000,
   })
   const stackInfo = stacks.data?.find((s) => s.name === name)
   const status = stackInfo?.status ?? ''
 
   useEffect(() => {
+    setDirty(false)
+    setContent('')
+    setLogError('')
+  }, [name])
+
+  useEffect(() => {
     if (file.data && !dirty) setContent(file.data.content)
   }, [file.data, dirty])
 
-  const logsConnected = useEventStream(stacksApi.logsUrl(name, 200), {
+  useEffect(() => {
+    logs.clear()
+    setLogError('')
+  }, [activeTab, name, logs.clear])
+
+  const logsConnected = useEventStream(activeTab === 'logs' ? stacksApi.logsUrl(name, 200) : null, {
     progress: (d) => {
       const line = (d as { line?: string }).line ?? String(d)
-      setLogLines((prev) => [...prev.slice(-1999), { line }])
+      logs.append({ line })
     },
     error: (d) => setLogError((d as { error?: string }).error ?? String(d)),
   })
@@ -141,11 +154,11 @@ export default function StackDetailPage() {
         <Typography.Text type={logsConnected ? 'success' : 'secondary'}>
           {logsConnected ? '日志流已连接' : '日志流未连接'}
         </Typography.Text>
-        <Button size="small" onClick={() => setLogLines([])}>
+        <Button size="small" onClick={() => logs.clear()}>
           清空
         </Button>
       </Space>
-      <LogViewer lines={logLines} height={480} />
+      <LogViewer lines={logs.lines} height={480} />
     </Space>
   )
 
@@ -258,6 +271,8 @@ export default function StackDetailPage() {
 
       <Card size="small" style={{ marginTop: 16 }}>
         <Tabs
+          activeKey={activeTab}
+          onChange={setActiveTab}
           items={[
             { key: 'ps', label: '服务', children: psTab },
             { key: 'logs', label: '日志', children: logsTab },

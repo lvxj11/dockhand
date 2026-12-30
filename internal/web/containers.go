@@ -97,6 +97,8 @@ func (s *Server) handleContainerLogs(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				if err, ok := <-errCh; ok && err != nil {
 					sse.Event("error", map[string]string{"error": err.Error()})
+				} else {
+					sse.Event("done", struct{}{})
 				}
 				return
 			}
@@ -131,6 +133,8 @@ func (s *Server) handleContainerStats(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				if err, ok := <-errCh; ok && err != nil {
 					sse.Event("error", map[string]string{"error": err.Error()})
+				} else {
+					sse.Event("done", struct{}{})
 				}
 				return
 			}

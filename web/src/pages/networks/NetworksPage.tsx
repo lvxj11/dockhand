@@ -42,7 +42,7 @@ export default function NetworksPage() {
 
   const interfaces = useQuery({
     queryKey: ['network-interfaces'],
-    queryFn: networksApi.interfaces,
+    queryFn: ({ signal }) => networksApi.interfaces(signal),
     enabled: createOpen,
     staleTime: 30_000,
   })
@@ -54,13 +54,13 @@ export default function NetworksPage() {
 
   const networks = useQuery({
     queryKey: ['networks'],
-    queryFn: networksApi.list,
+    queryFn: ({ signal }) => networksApi.list(signal),
     refetchInterval: 15_000,
   })
 
   const detail = useQuery({
     queryKey: ['network', detailId],
-    queryFn: () => networksApi.inspect(detailId!),
+    queryFn: ({ signal }) => networksApi.inspect(detailId!, signal),
     enabled: !!detailId,
   })
 

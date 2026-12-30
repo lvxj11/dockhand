@@ -11,7 +11,6 @@ import {
   MoonOutlined,
   SettingOutlined,
   SunOutlined,
-  ThunderboltOutlined,
 } from '@ant-design/icons'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -28,7 +27,6 @@ const menuItems: MenuProps['items'] = [
   { key: '/images', icon: <BlockOutlined />, label: '镜像' },
   { key: '/networks', icon: <GlobalOutlined />, label: '网络' },
   { key: '/volumes', icon: <DatabaseOutlined />, label: '存储卷' },
-  { key: '/events', icon: <ThunderboltOutlined />, label: '事件' },
   { key: '/settings', icon: <SettingOutlined />, label: '设置' },
 ]
 
@@ -52,7 +50,7 @@ export default function AppLayout({
   const navigate = useNavigate()
   const location = useLocation()
   const qc = useQueryClient()
-  const auth = useQuery({ queryKey: ['auth'], queryFn: authApi.status, staleTime: Infinity })
+  const auth = useQuery({ queryKey: ['auth'], queryFn: ({ signal }) => authApi.status(signal), staleTime: Infinity })
 
   const logout = async () => {
     try {
@@ -99,7 +97,7 @@ export default function AppLayout({
               color: token.colorTextTertiary,
             }}
           >
-            v0.2.6
+            v0.2.7
           </span>
         </div>
         <Menu

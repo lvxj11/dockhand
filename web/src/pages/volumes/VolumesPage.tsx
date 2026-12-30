@@ -177,13 +177,13 @@ export default function VolumesPage() {
 
   const volumes = useQuery({
     queryKey: ['volumes'],
-    queryFn: volumesApi.list,
+    queryFn: ({ signal }) => volumesApi.list(signal),
     refetchInterval: 15_000,
   })
 
   const detail = useQuery({
     queryKey: ['volume', detailName],
-    queryFn: () => volumesApi.inspect(detailName!),
+    queryFn: ({ signal }) => volumesApi.inspect(detailName!, signal),
     enabled: !!detailName,
   })
 

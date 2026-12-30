@@ -230,7 +230,8 @@ export interface paths {
         /**
          * 容器日志 SSE（docker logs -f）
          * @description 事件 `log`：{ stream: "stdout" | "stderr", line: string }。
-         *     事件 `error`：{ error: string }。
+         *     事件 `done`：流正常结束（客户端应关闭连接）。
+         *     事件 `error`：{ error: string }，流异常结束。
          */
         get: operations["streamContainerLogs"];
         put?: never;
@@ -253,6 +254,8 @@ export interface paths {
         /**
          * 容器实时统计 SSE（docker stats）
          * @description 事件 `stats`：ContainerStats。
+         *     事件 `done`：流正常结束（客户端应关闭连接）。
+         *     事件 `error`：{ error: string }，流异常结束。
          */
         get: operations["streamContainerStats"];
         put?: never;
@@ -563,7 +566,12 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 堆栈日志 SSE（docker compose logs -f） */
+        /**
+         * 堆栈日志 SSE（docker compose logs -f）
+         * @description 事件 `progress`：{ line: string }。
+         *     事件 `done`：流正常结束（客户端应关闭连接）。
+         *     事件 `error`：{ error: string }，流异常结束。
+         */
         get: operations["streamStackLogs"];
         put?: never;
         post?: never;
@@ -738,27 +746,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 全局事件流 SSE（docker events）
-         * @description text/event-stream。事件类型 `docker` 携带一条 docker events JSON；
-         *     `ping` 为心跳。连接断开由 EventSource 自动重连。
-         */
-        get: operations["streamEvents"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -805,6 +792,9 @@ export interface components {
             disk: components["schemas"]["DiskUsage"][];
             stats: components["schemas"]["ContainerStats"][];
             statsError?: string;
+            diskError?: string;
+            volumesError?: string;
+            networksError?: string;
         };
         ServerInfo: {
             version: string;
@@ -1962,7 +1952,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description SSE stream（log / error） */
+            /** @description SSE stream（progress / done / error） */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2261,26 +2251,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok"];
-                };
-            };
-        };
-    };
-    streamEvents: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description SSE stream */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": string;
                 };
             };
         };

@@ -57,6 +57,15 @@ func (c *Client) Volumes(ctx context.Context) ([]VolumeSummary, error) {
 	return vols, nil
 }
 
+// VolumeCount returns the number of volumes without inspecting containers.
+func (c *Client) VolumeCount(ctx context.Context) (int, error) {
+	out, err := c.runTimeout(ctx, 10*time.Second, "volume", "ls", "-q")
+	if err != nil {
+		return 0, err
+	}
+	return len(strings.Fields(out)), nil
+}
+
 // usedVolumes returns the names of volumes referenced by any container
 // (running or stopped), matching how docker refuses to remove them.
 func (c *Client) usedVolumes(ctx context.Context) (map[string]bool, error) {

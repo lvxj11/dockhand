@@ -8,8 +8,9 @@ export type ContainerStats = Schemas['ContainerStats']
 export type Ok = Schemas['Ok']
 
 export const containersApi = {
-  list: () => api.get<ContainerSummary[]>('/api/containers'),
-  inspect: (id: string) => api.get<ContainerDetail>(`/api/containers/${encodeURIComponent(id)}`),
+  list: (signal?: AbortSignal) => api.get<ContainerSummary[]>('/api/containers', signal),
+  inspect: (id: string, signal?: AbortSignal) =>
+    api.get<ContainerDetail>(`/api/containers/${encodeURIComponent(id)}`, signal),
   create: (req: CreateContainerRequest) =>
     api.post<{ id: string }>('/api/containers', req),
   action: (id: string, action: string) =>

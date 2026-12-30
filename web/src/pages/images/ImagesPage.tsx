@@ -49,19 +49,19 @@ export default function ImagesPage() {
 
   const images = useQuery({
     queryKey: ['images'],
-    queryFn: imagesApi.list,
+    queryFn: ({ signal }) => imagesApi.list(signal),
     refetchInterval: 15_000,
   })
 
   const detail = useQuery({
     queryKey: ['image', detailId],
-    queryFn: () => imagesApi.inspect(detailId!),
+    queryFn: ({ signal }) => imagesApi.inspect(detailId!, signal),
     enabled: !!detailId,
   })
 
   const history = useQuery({
     queryKey: ['image-history', detailId],
-    queryFn: () => imagesApi.history(detailId!),
+    queryFn: ({ signal }) => imagesApi.history(detailId!, signal),
     enabled: !!detailId,
   })
 

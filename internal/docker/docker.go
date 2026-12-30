@@ -13,12 +13,20 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
 // Client runs docker commands using a fixed binary.
 type Client struct {
 	Bin string
+
+	ovMu       sync.Mutex
+	ovCache    *Overview
+	ovCachedAt time.Time
+	ovErr      error
+	ovGen      uint64
+	ovInflight chan struct{}
 }
 
 func New() *Client { return &Client{Bin: "docker"} }
@@ -149,12 +157,6 @@ func (c *Client) Version(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(out), nil
-}
-
-// Events streams `docker events` JSON lines until ctx is cancelled or the
-// process exits.
-func (c *Client) Events(ctx context.Context) (<-chan string, <-chan error) {
-	return c.RunCombinedStream(ctx, "events", "--format", "{{json .}}")
 }
 
 // decodeLines decodes newline-delimited JSON objects into []T.

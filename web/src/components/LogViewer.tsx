@@ -13,9 +13,23 @@ export default function LogViewer({
   height?: number
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const stickRef = useRef(true)
+
   useEffect(() => {
     const el = ref.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (!el) return
+    const onScroll = () => {
+      stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (lines.length === 0) stickRef.current = true
+    if (stickRef.current) el.scrollTop = el.scrollHeight
   }, [lines])
 
   return (

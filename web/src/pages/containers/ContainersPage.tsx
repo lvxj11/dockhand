@@ -18,7 +18,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import { containersApi, type ContainerSummary } from '../../api/containers'
 import { PageTitle } from '../../layout/AppLayout'
 import StatusTag from '../../components/StatusTag'
-import { useEventStream } from '../../hooks/useEventStream'
 import CreateContainerModal from './CreateContainerModal'
 
 export default function ContainersPage() {
@@ -35,13 +34,9 @@ export default function ContainersPage() {
     void qc.invalidateQueries({ queryKey: ['overview'] })
   }
 
-  useEventStream('/api/events', {
-    docker: () => invalidate(),
-  })
-
   const containers = useQuery({
     queryKey: ['containers'],
-    queryFn: containersApi.list,
+    queryFn: ({ signal }) => containersApi.list(signal),
     refetchInterval: 10_000,
   })
 

@@ -9,10 +9,11 @@ export type Ok = Schemas['Ok']
 export type CommandOutput = Schemas['CommandOutput']
 
 export const imagesApi = {
-  list: () => api.get<ImageSummary[]>('/api/images'),
-  inspect: (id: string) => api.get<ImageDetail>(`/api/images/${encodeURIComponent(id)}`),
-  history: (id: string) =>
-    api.get<ImageHistoryEntry[]>(`/api/images/${encodeURIComponent(id)}/history`),
+  list: (signal?: AbortSignal) => api.get<ImageSummary[]>('/api/images', signal),
+  inspect: (id: string, signal?: AbortSignal) =>
+    api.get<ImageDetail>(`/api/images/${encodeURIComponent(id)}`, signal),
+  history: (id: string, signal?: AbortSignal) =>
+    api.get<ImageHistoryEntry[]>(`/api/images/${encodeURIComponent(id)}/history`, signal),
   remove: (id: string, force = false) =>
     api.del<Ok>(`/api/images/${encodeURIComponent(id)}${force ? '?force=true' : ''}`),
   prune: (all: boolean) => api.post<CommandOutput>('/api/images/prune', { all }),

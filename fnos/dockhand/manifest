@@ -1,8 +1,8 @@
 appname               = io.github.lvxj11.dockhand
-version               = 0.2.6
+version               = 0.2.7
 display_name          = Dockhand
-desc                  = Docker 管理面板：容器、堆栈、镜像、网络、存储卷与事件
-changelog             = 新建容器支持网络下拉选择与自定义 DNS，自定义网络支持网络别名、静态 IPv4/IPv6。
+desc                  = Docker 管理面板：容器、堆栈、镜像、网络与存储卷
+changelog             = 优化总览刷新与静态资源加载（缓存、gzip 压缩），修复独立模式监听地址未生效的问题，移除事件页。
 source                = thirdparty
 platform              = all
 os_min_version        = 1.1.3100

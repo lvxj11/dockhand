@@ -76,7 +76,7 @@ export default function CreateContainerModal({
 
   const networks = useQuery({
     queryKey: ['networks'],
-    queryFn: networksApi.list,
+    queryFn: ({ signal }) => networksApi.list(signal),
     enabled: open,
     staleTime: 15_000,
   })

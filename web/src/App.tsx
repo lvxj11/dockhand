@@ -17,7 +17,6 @@ const StacksPage = lazy(() => import('./pages/stacks/StacksPage'))
 const StackDetailPage = lazy(() => import('./pages/stacks/StackDetailPage'))
 const NetworksPage = lazy(() => import('./pages/networks/NetworksPage'))
 const VolumesPage = lazy(() => import('./pages/volumes/VolumesPage'))
-const EventsPage = lazy(() => import('./pages/events/EventsPage'))
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'))
 
 const THEME_KEY = 'dockhand.theme'
@@ -76,7 +75,6 @@ export default function App() {
                   <Route path="images" element={<ImagesPage />} />
                   <Route path="networks" element={<NetworksPage />} />
                   <Route path="volumes" element={<VolumesPage />} />
-                  <Route path="events" element={<EventsPage />} />
                   <Route path="settings" element={<SettingsPage />} />
                   <Route
                     path="*"
@@ -96,7 +94,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const qc = useQueryClient()
   const status = useQuery({
     queryKey: ['auth'],
-    queryFn: authApi.status,
+    queryFn: ({ signal }) => authApi.status(signal),
     retry: false,
     staleTime: Infinity,
   })

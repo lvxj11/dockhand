@@ -4,8 +4,8 @@ import { PageTitle } from '../../layout/AppLayout'
 import { systemApi } from '../../api/system'
 
 export default function SettingsPage() {
-  const settings = useQuery({ queryKey: ['settings'], queryFn: systemApi.settings })
-  const health = useQuery({ queryKey: ['health'], queryFn: systemApi.health, refetchInterval: 15_000 })
+  const settings = useQuery({ queryKey: ['settings'], queryFn: ({ signal }) => systemApi.settings(signal) })
+  const health = useQuery({ queryKey: ['health'], queryFn: ({ signal }) => systemApi.health(signal), refetchInterval: 15_000 })
 
   return (
     <div>

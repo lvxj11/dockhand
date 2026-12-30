@@ -2,8 +2,6 @@
 package web
 
 import (
-	"errors"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"path"
@@ -15,10 +13,11 @@ import (
 
 type Server struct {
 	docker   *docker.Client
-	static   fs.FS // built SPA (web/dist), may be nil
 	stacks   *stacks.Service
 	basePath string
 	auth     *authState
+	assets   *staticAssets
+	index    *staticAsset
 }
 
 type Options struct {
@@ -44,7 +43,26 @@ func New(d *docker.Client, static fs.FS, st *stacks.Service, opts Options) (*Ser
 	if err != nil {
 		return nil, err
 	}
-	return &Server{docker: d, static: static, stacks: st, basePath: opts.BasePath, auth: a}, nil
+	srv := &Server{docker: d, stacks: st, basePath: opts.BasePath, auth: a}
+	if static != nil {
+		assets, err := buildStaticAssets(static)
+		if err != nil {
+			return nil, err
+		}
+		srv.assets = assets
+		indexData, err := fs.ReadFile(static, "index.html")
+		if err != nil {
+			return nil, err
+		}
+		href := "/"
+		if opts.BasePath != "" {
+			href = opts.BasePath + "/"
+		}
+		inject := `<base href="` + href + `"><meta name="dockhand-base" content="` + opts.BasePath + `">`
+		html := strings.Replace(string(indexData), "<head>", "<head>"+inject, 1)
+		srv.index = newStaticAsset("index.html", []byte(html), "no-cache")
+	}
+	return srv, nil
 }
 
 func (s *Server) Handler() http.Handler {
@@ -56,17 +74,29 @@ func (s *Server) Handler() http.Handler {
 	s.registerFS(mux)
 	s.registerNetworks(mux)
 	s.registerVolumes(mux)
-	s.registerEvents(mux)
 	s.registerAuth(mux)
-	if s.static != nil {
+	if s.assets != nil {
 		mux.Handle("/", s.spaHandler())
 	}
-	var h http.Handler = mux
+	var h http.Handler = s.invalidateOverviewOnMutation(mux)
 	h = s.authMiddleware(h)
 	if s.basePath != "" {
 		h = s.basePathMiddleware(h)
 	}
 	return h
+}
+
+// invalidateOverviewOnMutation clears the overview cache after API requests
+// that may change Docker state (including streaming POST commands, which
+// return when the command finishes).
+func (s *Server) invalidateOverviewOnMutation(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") &&
+			r.Method != http.MethodGet && r.Method != http.MethodHead {
+			defer s.docker.InvalidateOverviewCache()
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // basePathMiddleware strips the gateway prefix (e.g. /app/io-github-lvxj11-dockhand) before
@@ -98,21 +128,19 @@ func (s *Server) basePathMiddleware(next http.Handler) http.Handler {
 // spaHandler serves files from the embedded build and falls back to index.html
 // for client-side routes.
 func (s *Server) spaHandler() http.Handler {
-	fileServer := http.FileServerFS(s.static)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		p := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if p == "" || p == "." || p == "index.html" {
 			s.serveIndex(w, r)
 			return
 		}
-		f, err := s.static.Open(p)
-		if err == nil {
-			_ = f.Close()
-			fileServer.ServeHTTP(w, r)
-			return
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
-			http.Error(w, "internal error", http.StatusInternalServerError)
+		if asset, ok := s.assets.files[p]; ok {
+			asset.serve(w, r)
 			return
 		}
 		// Unknown path without an extension: SPA route.
@@ -125,18 +153,9 @@ func (s *Server) spaHandler() http.Handler {
 }
 
 func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
-	data, err := fs.ReadFile(s.static, "index.html")
-	if err != nil {
+	if s.index == nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	href := "/"
-	if s.basePath != "" {
-		href = s.basePath + "/"
-	}
-	inject := fmt.Sprintf(`<base href="%s"><meta name="dockhand-base" content="%s">`, href, s.basePath)
-	html := strings.Replace(string(data), "<head>", "<head>"+inject, 1)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write([]byte(html))
+	s.index.serve(w, r)
 }

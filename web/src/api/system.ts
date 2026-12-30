@@ -8,10 +8,10 @@ export type Settings = Schemas['Settings']
 export type CommandOutput = Schemas['CommandOutput']
 
 export const systemApi = {
-  health: () => api.get<Health>('/api/health'),
-  overview: () => api.get<Overview>('/api/overview'),
-  df: () => api.get<DiskUsage[]>('/api/system/df'),
+  health: (signal?: AbortSignal) => api.get<Health>('/api/health', signal),
+  overview: (signal?: AbortSignal) => api.get<Overview>('/api/overview', signal),
+  df: (signal?: AbortSignal) => api.get<DiskUsage[]>('/api/system/df', signal),
   prune: (all: boolean, volumes: boolean) =>
     api.post<CommandOutput>('/api/system/prune', { all, volumes }),
-  settings: () => api.get<Settings>('/api/settings'),
+  settings: (signal?: AbortSignal) => api.get<Settings>('/api/settings', signal),
 }

@@ -41,7 +41,7 @@ make dev-web   # Vite 开发服务器，代理 /api 到 :8080
 
 - 所有 docker 操作通过 argv 数组执行，不经过 shell；参数做格式校验，拒绝 `-` 开头的标识
 - 存储卷创建通过 `--opt key=value` 传入选项（`options` map，按键排序）；前端提供 local/bind/NFS/CIFS/tmpfs/块设备预设，NFS/SMB 版本和文件系统类型用下拉选择，另有“自定义”模式可手动输入完整 `--opt key=value` 参数（支持空格分隔或每行一个）
-- SSE 三类用途：持续流（容器日志/统计、堆栈日志、全局事件）、长任务进度（镜像 pull / pull-all / prune、存储卷 prune、compose 动作）
+- SSE 两类用途：持续流（容器日志/统计、堆栈日志）、长任务进度（镜像 pull / pull-all / prune、存储卷 prune、compose 动作）
 - 修改 antd 代码前可用 `antd info <组件>` 查询 API，改完跑 `antd lint ./src`
 - 数据不落库：Docker 状态实时查询，面板配置来自 `config.toml` / 命令行参数
 - 堆栈两种新建来源：`POST /api/stacks` 写受管目录 `<stacks-dir>/<name>/compose.yaml`；`POST /api/stacks/reference` 在受管目录写入 `.dockhand-ref` 指向宿主机已有 compose 文件，直接引用原目录（`referenced=true`，删除时只移除引用不删原文件）。文件浏览与导入通过 `/api/fs/list`、`/api/fs/read`，仅列出/读取 `.yaml`/`.yml` 文件。

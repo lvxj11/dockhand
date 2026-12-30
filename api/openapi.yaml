@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: dockhand API
-  version: 0.2.6
+  version: 0.2.7
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -16,7 +16,6 @@ tags:
   - name: Stacks
   - name: Networks
   - name: Volumes
-  - name: Events
 paths:
   /api/auth/status:
     get:
@@ -253,7 +252,8 @@ paths:
       summary: 容器日志 SSE（docker logs -f）
       description: |
         事件 `log`：{ stream: "stdout" | "stderr", line: string }。
-        事件 `error`：{ error: string }。
+        事件 `done`：流正常结束（客户端应关闭连接）。
+        事件 `error`：{ error: string }，流异常结束。
       parameters:
         - name: tail
           in: query
@@ -279,7 +279,10 @@ paths:
       tags: [Containers]
       operationId: streamContainerStats
       summary: 容器实时统计 SSE（docker stats）
-      description: 事件 `stats`：ContainerStats。
+      description: |
+        事件 `stats`：ContainerStats。
+        事件 `done`：流正常结束（客户端应关闭连接）。
+        事件 `error`：{ error: string }，流异常结束。
       responses:
         "200":
           description: SSE stream
@@ -605,6 +608,10 @@ paths:
       tags: [Stacks]
       operationId: streamStackLogs
       summary: 堆栈日志 SSE（docker compose logs -f）
+      description: |
+        事件 `progress`：{ line: string }。
+        事件 `done`：流正常结束（客户端应关闭连接）。
+        事件 `error`：{ error: string }，流异常结束。
       parameters:
         - name: tail
           in: query
@@ -613,7 +620,7 @@ paths:
             default: 200
       responses:
         "200":
-          description: SSE stream（log / error）
+          description: SSE stream（progress / done / error）
           content:
             text/event-stream:
               schema:
@@ -819,23 +826,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Ok"
 
-  # ---------------- Events ----------------
-  /api/events:
-    get:
-      tags: [Events]
-      operationId: streamEvents
-      summary: 全局事件流 SSE（docker events）
-      description: |
-        text/event-stream。事件类型 `docker` 携带一条 docker events JSON；
-        `ping` 为心跳。连接断开由 EventSource 自动重连。
-      responses:
-        "200":
-          description: SSE stream
-          content:
-            text/event-stream:
-              schema:
-                type: string
-
 components:
   parameters:
     ContainerRef:
@@ -964,6 +954,12 @@ components:
           items:
             $ref: "#/components/schemas/ContainerStats"
         statsError:
+          type: string
+        diskError:
+          type: string
+        volumesError:
+          type: string
+        networksError:
           type: string
     ServerInfo:
       type: object

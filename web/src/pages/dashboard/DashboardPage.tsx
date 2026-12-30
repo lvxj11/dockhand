@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Card, Col, Descriptions, Empty, Row, Statistic, Table, Typography } from 'antd'
 import type { TableProps } from 'antd'
@@ -66,16 +66,20 @@ const statsColumns: TableProps<StatRow>['columns'] = [
 export default function DashboardPage() {
   const overview = useQuery({
     queryKey: ['overview'],
-    queryFn: systemApi.overview,
+    queryFn: ({ signal }) => systemApi.overview(signal),
     refetchInterval: 4000,
   })
 
   const [history, setHistory] = useState<Point[]>([])
+  const lastSample = useRef(0)
   const dataUpdatedAt = overview.dataUpdatedAt
 
   useEffect(() => {
     const data = overview.data
     if (!data) return
+    const now = Date.now()
+    if (now - lastSample.current < 10_000) return
+    lastSample.current = now
     const cpu = data.stats.reduce((sum, s) => sum + s.cpuPercent, 0)
     const mem = data.stats.reduce((sum, s) => sum + s.memUsage, 0) / 1024 / 1024
     const time = new Date().toLocaleTimeString('zh-CN', { hour12: false })
@@ -105,6 +109,18 @@ export default function DashboardPage() {
           showIcon
           title="获取监控数据失败"
           description={(overview.error as Error).message}
+          style={{ marginTop: 16 }}
+        />
+      )}
+
+      {(data?.volumesError || data?.networksError || data?.diskError) && (
+        <Alert
+          type="warning"
+          showIcon
+          title="部分资源统计失败"
+          description={[data?.volumesError, data?.networksError, data?.diskError]
+            .filter(Boolean)
+            .join('；')}
           style={{ marginTop: 16 }}
         />
       )}

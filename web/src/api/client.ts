@@ -51,7 +51,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>(path),
+  get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal }),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, {
       method: 'POST',
@@ -103,10 +103,11 @@ export async function postSSE(
       const { done, value } = await reader.read()
       if (done) break
       buf += decoder.decode(value, { stream: true })
+      let pos = 0
       let idx: number
-      while ((idx = buf.indexOf('\n\n')) >= 0) {
-        const chunk = buf.slice(0, idx)
-        buf = buf.slice(idx + 2)
+      while ((idx = buf.indexOf('\n\n', pos)) >= 0) {
+        const chunk = buf.slice(pos, idx)
+        pos = idx + 2
         let event = 'message'
         let data = ''
         for (const line of chunk.split('\n')) {
@@ -135,6 +136,7 @@ export async function postSSE(
           handlers.onEvent?.(event, data)
         }
       }
+      if (pos > 0) buf = buf.slice(pos)
     }
   } catch (err) {
     if ((err as Error).name === 'AbortError') return
