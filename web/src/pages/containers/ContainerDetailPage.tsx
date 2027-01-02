@@ -197,6 +197,7 @@ export default function ContainerDetailPage() {
           columns={portColumns}
           dataSource={d.ports}
           pagination={false}
+          scroll={{ x: 600 }}
           locale={{ emptyText: '无端口映射' }}
         />
       </Card>
@@ -207,6 +208,7 @@ export default function ContainerDetailPage() {
           columns={networkColumns}
           dataSource={d.networks}
           pagination={false}
+          scroll={{ x: 520 }}
           locale={{ emptyText: '无网络' }}
         />
       </Card>
@@ -217,6 +219,7 @@ export default function ContainerDetailPage() {
           columns={mountColumns}
           dataSource={d.mounts}
           pagination={false}
+          scroll={{ x: 480 }}
           locale={{ emptyText: '无挂载' }}
         />
       </Card>

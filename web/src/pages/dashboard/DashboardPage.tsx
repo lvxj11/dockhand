@@ -222,6 +222,7 @@ export default function DashboardPage() {
               columns={diskColumns}
               dataSource={data?.disk}
               pagination={false}
+              scroll={{ x: 520 }}
             />
           </Card>
         </Col>
@@ -238,6 +239,7 @@ export default function DashboardPage() {
           columns={statsColumns}
           dataSource={data?.stats}
           pagination={false}
+          scroll={{ x: 760 }}
           locale={{ emptyText: '暂无运行中的容器' }}
         />
       </Card>

@@ -130,7 +130,7 @@ export default function NetworksPage() {
     { title: 'ID', dataIndex: 'ID', key: 'ID', width: 150, render: (v: string) => v.slice(0, 12) },
     { title: '驱动', dataIndex: 'Driver', key: 'Driver', width: 100 },
     { title: '范围', dataIndex: 'Scope', key: 'Scope', width: 90 },
-    { title: '创建时间', dataIndex: 'CreatedAt', key: 'CreatedAt', ellipsis: true },
+    { title: '创建时间', dataIndex: 'CreatedAt', key: 'CreatedAt', width: 160, ellipsis: true },
     {
       title: '操作',
       key: 'actions',
@@ -218,6 +218,7 @@ export default function NetworksPage() {
           columns={columns}
           dataSource={networks.data}
           pagination={false}
+          scroll={{ x: 900 }}
           locale={{ emptyText: '暂无网络' }}
         />
       </Card>
@@ -384,6 +385,7 @@ export default function NetworksPage() {
                 columns={detailColumns}
                 dataSource={d.containers}
                 pagination={false}
+                scroll={{ x: 520 }}
                 locale={{ emptyText: '暂无容器接入' }}
               />
             </Card>

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: dockhand API
-  version: 0.2.8
+  version: 0.2.9
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT

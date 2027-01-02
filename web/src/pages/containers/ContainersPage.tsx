@@ -226,6 +226,7 @@ export default function ContainersPage() {
           dataSource={data}
           rowSelection={{ selectedRowKeys: selected, onChange: setSelected }}
           pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
+          scroll={{ x: 1200 }}
           locale={{ emptyText: '暂无容器' }}
         />
       </Card>

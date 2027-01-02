@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Key } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -28,6 +28,8 @@ import PathPickerModal, { type PickerMode } from '../../components/PathPickerMod
 import { useBatchedLines } from '../../hooks/useBatchedLines'
 import type { StreamStatus } from '../../hooks/useCommandStream'
 import { PageTitle } from '../../layout/AppLayout'
+import { rememberRecentDir } from '../../utils/fsPickerPrefs'
+import { dirnameOf } from '../../utils/path'
 
 const DEFAULT_COMPOSE = `services:
   web:
@@ -48,14 +50,6 @@ function stackNameFromPath(path: string, stripExt: boolean): string {
     .replace(/[^a-z0-9]+$/, '')
     .slice(0, 63)
   return name
-}
-
-function dirnameOf(path: string): string {
-  const p = path.trim()
-  if (!p) return ''
-  const idx = p.lastIndexOf('/')
-  if (idx < 0) return ''
-  return idx === 0 ? '/' : p.slice(0, idx)
 }
 
 function statusColor(status: string): string {
@@ -92,6 +86,16 @@ export default function StacksPage() {
     queryFn: ({ signal }) => stacksApi.list(signal),
     refetchInterval: 10_000,
   })
+
+  const runningParents = useMemo(() => {
+    const dirs = new Set<string>()
+    for (const s of stacks.data ?? []) {
+      if (!s.status.startsWith('running') || !s.dir) continue
+      const parent = dirnameOf(s.dir)
+      if (parent.startsWith('/') && parent !== '/') dirs.add(parent)
+    }
+    return [...dirs].sort()
+  }, [stacks.data])
 
   const selectedNames = selectedKeys
     .map(String)
@@ -176,6 +180,7 @@ export default function StacksPage() {
     try {
       const res = await fsApi.read(p)
       form.setFieldsValue({ importPath: res.path, content: res.content })
+      rememberRecentDir(dirnameOf(res.path))
       if (!form.getFieldValue('name')) {
         form.setFieldsValue({ name: stackNameFromPath(res.path, true) })
       }
@@ -452,6 +457,7 @@ export default function StacksPage() {
             onChange: setSelectedKeys,
           }}
           pagination={false}
+          scroll={{ x: 960 }}
           locale={{ emptyText: '暂无堆栈，点击右上角新建' }}
         />
       </Card>
@@ -606,6 +612,7 @@ export default function StacksPage() {
         open={pickerOpen}
         mode={pickerMode}
         initialPath={pickerInitialPath}
+        runningParents={runningParents}
         onCancel={() => setPickerOpen(false)}
         onSelect={handlePick}
       />

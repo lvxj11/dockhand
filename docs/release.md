@@ -5,8 +5,8 @@
 3. 提交版本变更并打 tag 推送：
 
 ```bash
-git add -A && git commit -m "Release v0.2.8"
-git tag -a v0.2.8 -m "v0.2.8"
+git add -A && git commit -m "Release v0.2.9"
+git tag -a v0.2.9 -m "v0.2.9"
 git push --follow-tags
 ```
 
@@ -19,7 +19,7 @@ git push --follow-tags
 5. 将本地构建的两个 fnOS 签名包补充上传到 Release，并在开发者中心同一版本下分别上传 x86 / arm 包：
 
 ```bash
-gh release upload v0.2.8 run/dockhand-x86.fpk run/dockhand-arm.fpk --clobber
+gh release upload v0.2.9 run/dockhand-x86.fpk run/dockhand-arm.fpk --clobber
 ```
 
 二进制以 `CGO_ENABLED=0` 静态链接编译，不依赖 glibc/musl；`amd64` 和 `arm64` 均使用 Go 默认基线指令集（GOAMD64=v1 / GOARM64=v8.0），可在对应架构的任意 CPU 上运行，无需按微架构再拆分兼容版本。

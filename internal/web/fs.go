@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -65,7 +66,7 @@ func (s *Server) handleFSList(w http.ResponseWriter, r *http.Request) {
 	}
 	fi, err := os.Stat(p)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "目录不存在或无法访问: "+p)
+		writeFSListError(w, p, err)
 		return
 	}
 	if !fi.IsDir() {
@@ -74,7 +75,7 @@ func (s *Server) handleFSList(w http.ResponseWriter, r *http.Request) {
 	}
 	entries, err := os.ReadDir(p)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "读取目录失败: "+err.Error())
+		writeFSListError(w, p, err)
 		return
 	}
 	resp := fsListResponse{
@@ -87,20 +88,42 @@ func (s *Server) handleFSList(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, e := range entries {
 		full := filepath.Join(p, e.Name())
-		info, err := os.Stat(full)
-		if err != nil {
+		if e.IsDir() {
+			resp.Dirs = append(resp.Dirs, fsEntry{Name: e.Name(), Path: full})
 			continue
 		}
-		switch {
-		case info.IsDir():
-			resp.Dirs = append(resp.Dirs, fsEntry{Name: e.Name(), Path: full})
-		case info.Mode().IsRegular() && isYAMLFile(e.Name()):
+		mode := e.Type()
+		if mode&os.ModeSymlink != 0 {
+			info, err := os.Stat(full)
+			if err != nil {
+				continue
+			}
+			switch {
+			case info.IsDir():
+				resp.Dirs = append(resp.Dirs, fsEntry{Name: e.Name(), Path: full})
+			case info.Mode().IsRegular() && isYAMLFile(e.Name()):
+				resp.Files = append(resp.Files, fsEntry{Name: e.Name(), Path: full})
+			}
+			continue
+		}
+		if mode.IsRegular() && isYAMLFile(e.Name()) {
 			resp.Files = append(resp.Files, fsEntry{Name: e.Name(), Path: full})
 		}
 	}
 	sort.Slice(resp.Dirs, func(i, j int) bool { return resp.Dirs[i].Name < resp.Dirs[j].Name })
 	sort.Slice(resp.Files, func(i, j int) bool { return resp.Files[i].Name < resp.Files[j].Name })
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func writeFSListError(w http.ResponseWriter, p string, err error) {
+	switch {
+	case errors.Is(err, os.ErrPermission):
+		writeError(w, http.StatusForbidden, "无权限访问该目录: "+p+"。请检查目录权限；fnOS 请在应用设置中为 Dockhand 授权该目录")
+	case errors.Is(err, os.ErrNotExist):
+		writeError(w, http.StatusNotFound, "目录不存在或已被移除: "+p)
+	default:
+		writeError(w, http.StatusBadRequest, "读取目录失败: "+err.Error())
+	}
 }
 
 func (s *Server) handleFSRead(w http.ResponseWriter, r *http.Request) {

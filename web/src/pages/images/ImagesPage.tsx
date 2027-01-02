@@ -79,7 +79,20 @@ export default function ImagesPage() {
       const res = await imagesApi.prune(all)
       modal.info({
         title: all ? '清理未使用镜像' : '清理悬空镜像',
-        content: <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{res.output || '无输出'}</pre>,
+        width: 760,
+        content: (
+          <pre
+            style={{
+              margin: 0,
+              whiteSpace: 'pre-wrap',
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+              fontSize: 12,
+              lineHeight: 1.6,
+            }}
+          >
+            {res.output || '无输出'}
+          </pre>
+        ),
       })
       invalidate()
     } catch (err) {
@@ -296,6 +309,7 @@ export default function ImagesPage() {
           columns={columns}
           dataSource={data}
           pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
+          scroll={{ x: 960 }}
           locale={{ emptyText: '暂无镜像' }}
         />
       </Card>
@@ -411,6 +425,7 @@ export default function ImagesPage() {
                 columns={historyColumns}
                 dataSource={history.data}
                 pagination={{ pageSize: 10, hideOnSinglePage: true }}
+                scroll={{ x: 560 }}
               />
             </Card>
           </Space>

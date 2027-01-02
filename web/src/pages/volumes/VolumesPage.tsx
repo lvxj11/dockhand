@@ -311,6 +311,7 @@ export default function VolumesPage() {
           columns={columns}
           dataSource={volumes.data}
           pagination={false}
+          scroll={{ x: 900 }}
           locale={{ emptyText: '暂无存储卷' }}
         />
       </Card>

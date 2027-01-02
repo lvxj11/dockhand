@@ -143,6 +143,7 @@ export default function StackDetailPage() {
       columns={psColumns}
       dataSource={ps.data}
       pagination={false}
+      scroll={{ x: 820 }}
       locale={{ emptyText: '暂无服务实例' }}
     />
   )

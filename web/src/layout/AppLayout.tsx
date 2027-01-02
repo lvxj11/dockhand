@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { App, Button, Layout, Menu, Segmented, Space, Typography, theme } from 'antd'
 import type { MenuProps } from 'antd'
 import {
@@ -51,6 +52,9 @@ export default function AppLayout({
   const location = useLocation()
   const qc = useQueryClient()
   const auth = useQuery({ queryKey: ['auth'], queryFn: ({ signal }) => authApi.status(signal), staleTime: Infinity })
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 1199.98px)').matches,
+  )
 
   const logout = async () => {
     try {
@@ -65,6 +69,11 @@ export default function AppLayout({
     <Layout style={{ minHeight: '100vh' }}>
       <Layout.Sider
         width={200}
+        collapsedWidth={64}
+        collapsible
+        collapsed={collapsed}
+        onCollapse={(value) => setCollapsed(value)}
+        breakpoint="xl"
         theme="light"
         style={{
           background: token.colorBgContainer,
@@ -77,28 +86,33 @@ export default function AppLayout({
             height: 56,
             display: 'flex',
             alignItems: 'center',
+            justifyContent: collapsed ? 'center' : 'flex-start',
             gap: 10,
-            paddingInline: 18,
+            paddingInline: collapsed ? 0 : 18,
             fontSize: 18,
             fontWeight: 600,
             letterSpacing: 0.5,
           }}
         >
           <img src={withBase('/logo.png')} alt="dockhand" width={28} height={28} style={{ display: 'block' }} />
-          dockhand
-          <span
-            style={{
-              position: 'absolute',
-              right: 12,
-              bottom: 2,
-              fontSize: 11,
-              fontWeight: 400,
-              letterSpacing: 0,
-              color: token.colorTextTertiary,
-            }}
-          >
-            v0.2.8
-          </span>
+          {!collapsed && (
+            <>
+              <span style={{ whiteSpace: 'nowrap' }}>dockhand</span>
+              <span
+                style={{
+                  position: 'absolute',
+                  right: 12,
+                  bottom: 2,
+                  fontSize: 11,
+                  fontWeight: 400,
+                  letterSpacing: 0,
+                  color: token.colorTextTertiary,
+                }}
+              >
+                v0.2.9
+              </span>
+            </>
+          )}
         </div>
         <Menu
           mode="inline"
@@ -114,7 +128,7 @@ export default function AppLayout({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'flex-end',
-            paddingInline: 24,
+            paddingInline: 'clamp(12px, 2vw, 24px)',
             height: 56,
             lineHeight: '56px',
             background: token.colorBgContainer,
@@ -138,7 +152,9 @@ export default function AppLayout({
             )}
           </Space>
         </Layout.Header>
-        <Layout.Content style={{ padding: 24, maxWidth: 1440, width: '100%', margin: '0 auto' }}>
+        <Layout.Content
+          style={{ padding: 'clamp(12px, 2vw, 24px)', maxWidth: 1440, width: '100%', margin: '0 auto' }}
+        >
           <Outlet />
         </Layout.Content>
       </Layout>
